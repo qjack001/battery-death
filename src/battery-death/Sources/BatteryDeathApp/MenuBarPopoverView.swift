@@ -36,10 +36,18 @@ struct MenuBarPopoverView: View {
                 .padding(.vertical, 6)
         }
         .frame(width: 280)
+        .background(
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    dismissThresholdFocus()
+                }
+        )
         .onAppear {
             thresholdText = "\(controller.settings.thresholdPercentage)"
             Task { @MainActor in
                 isThresholdFocused = false
+                NSApp.keyWindow?.makeFirstResponder(nil)
             }
         }
         .onDisappear {
@@ -96,14 +104,34 @@ struct MenuBarPopoverView: View {
                 Text("Trigger at or below")
                     .font(.callout)
                 Spacer()
-                thresholdField
-                Stepper(
-                    "",
-                    value: thresholdStepperBinding,
-                    in: VignetteSettings.minThresholdPercentage...VignetteSettings.maxThresholdPercentage
-                )
-                .labelsHidden()
-                .controlSize(.small)
+                HStack(spacing: 4) {
+                    TextField("", text: thresholdTextBinding)
+                        .textFieldStyle(.roundedBorder)
+                        .multilineTextAlignment(.trailing)
+                        .font(.callout.monospacedDigit())
+                        .frame(width: 44)
+                        .focused($isThresholdFocused)
+                        .onSubmit {
+                            dismissThresholdFocus()
+                        }
+
+                    Text("%")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+
+                    ThresholdStepper(
+                        canIncrement: controller.settings.thresholdPercentage < VignetteSettings.maxThresholdPercentage,
+                        canDecrement: controller.settings.thresholdPercentage > VignetteSettings.minThresholdPercentage,
+                        onIncrement: {
+                            dismissThresholdFocus()
+                            stepThreshold(by: 1)
+                        },
+                        onDecrement: {
+                            dismissThresholdFocus()
+                            stepThreshold(by: -1)
+                        }
+                    )
+                }
             }
 
             HStack {
@@ -144,41 +172,7 @@ struct MenuBarPopoverView: View {
         }
     }
 
-    private var thresholdField: some View {
-        HStack(spacing: 1) {
-            TextField("", text: thresholdTextBinding)
-                .textFieldStyle(.plain)
-                .multilineTextAlignment(.trailing)
-                .font(.callout.monospacedDigit())
-                .frame(width: 30)
-                .focused($isThresholdFocused)
-                .onSubmit {
-                    commitThresholdText()
-                }
-            Text("%")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(Color(nsColor: .textBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .stroke(
-                    isThresholdFocused ? Color.accentColor : Color(nsColor: .separatorColor),
-                    lineWidth: isThresholdFocused ? 1.5 : 1
-                )
-        )
-        .contentShape(Rectangle())
-        .onTapGesture {
-            isThresholdFocused = true
-        }
-    }
-
-    // MARK: - Footer (Native Menu Row)
+    // MARK: - Footer (Control Center Menu Row)
 
     private var quitSection: some View {
         Button {
@@ -214,14 +208,10 @@ struct MenuBarPopoverView: View {
         )
     }
 
-    private var thresholdStepperBinding: Binding<Int> {
-        Binding(
-            get: { controller.settings.thresholdPercentage },
-            set: { newValue in
-                controller.setThresholdPercentage(newValue)
-                thresholdText = "\(controller.settings.thresholdPercentage)"
-            }
-        )
+    private func stepThreshold(by delta: Int) {
+        let next = VignetteSettings.clampThreshold(controller.settings.thresholdPercentage + delta)
+        controller.setThresholdPercentage(next)
+        thresholdText = "\(controller.settings.thresholdPercentage)"
     }
 
     private func commitThresholdText() {
@@ -234,17 +224,29 @@ struct MenuBarPopoverView: View {
         }
     }
 
+    private func dismissThresholdFocus() {
+        commitThresholdText()
+        isThresholdFocused = false
+        NSApp.keyWindow?.makeFirstResponder(nil)
+    }
+
     private var heartbeatBinding: Binding<Bool> {
         Binding(
             get: { controller.settings.heartbeatEnabled },
-            set: { controller.setHeartbeatEnabled($0) }
+            set: {
+                dismissThresholdFocus()
+                controller.setHeartbeatEnabled($0)
+            }
         )
     }
 
     private var launchAtLoginBinding: Binding<Bool> {
         Binding(
             get: { controller.settings.launchAtLogin },
-            set: { controller.setLaunchAtLogin($0) }
+            set: {
+                dismissThresholdFocus()
+                controller.setLaunchAtLogin($0)
+            }
         )
     }
 
@@ -279,19 +281,89 @@ struct MenuBarPopoverView: View {
     }
 }
 
+/// Regular-height macOS-proportioned stepper whose up/down arrows visually dim
+/// and disable individually at the min and max bounds.
+private struct ThresholdStepper: View {
+    let canIncrement: Bool
+    let canDecrement: Bool
+    let onIncrement: () -> Void
+    let onDecrement: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            StepperArrowButton(
+                systemName: "chevron.up",
+                isEnabled: canIncrement,
+                action: onIncrement
+            )
+
+            Rectangle()
+                .fill(Color(nsColor: .separatorColor))
+                .frame(height: 0.5)
+
+            StepperArrowButton(
+                systemName: "chevron.down",
+                isEnabled: canDecrement,
+                action: onDecrement
+            )
+        }
+        .frame(width: 18, height: 22)
+        .background(
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(Color.primary.opacity(0.07))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .stroke(Color(nsColor: .separatorColor), lineWidth: 0.75)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+    }
+}
+
+private struct StepperArrowButton: View {
+    let systemName: String
+    let isEnabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 8.5, weight: .semibold))
+                .foregroundStyle(isEnabled ? Color.primary : Color.primary.opacity(0.28))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(StepperHalfButtonStyle(isEnabled: isEnabled))
+        .disabled(!isEnabled)
+    }
+}
+
+private struct StepperHalfButtonStyle: ButtonStyle {
+    let isEnabled: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                isEnabled && configuration.isPressed
+                    ? Color.primary.opacity(0.16)
+                    : Color.clear
+            )
+    }
+}
+
+/// Neutral translucent grey menu-row hover highlight matching macOS Control Center popovers.
 private struct MenuRowButtonStyle: ButtonStyle {
     let isHovering: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        let isHighlighted = isHovering || configuration.isPressed
         configuration.label
-            .foregroundStyle(isHighlighted ? Color.white : Color.primary)
+            .foregroundStyle(Color.primary)
             .background(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(
-                        isHighlighted
-                            ? Color.accentColor.opacity(configuration.isPressed ? 0.85 : 1.0)
-                            : Color.clear
+                        configuration.isPressed
+                            ? Color.primary.opacity(0.20)
+                            : (isHovering ? Color.primary.opacity(0.13) : Color.clear)
                     )
             )
     }
