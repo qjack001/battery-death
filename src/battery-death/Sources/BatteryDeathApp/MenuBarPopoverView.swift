@@ -32,7 +32,7 @@ struct MenuBarPopoverView: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 6)
         }
-        .frame(width: 280)
+        .frame(width: 230)
         .background(
             Color.clear
                 .contentShape(Rectangle())
@@ -108,7 +108,7 @@ struct MenuBarPopoverView: View {
                             controller.setThresholdPercentage(newValue)
                         }
                     )
-                    .frame(width: 44, height: 22)
+                    .frame(width: 38, height: 22)
 
                     ThresholdStepper(
                         canIncrement: controller.settings.thresholdPercentage < VignetteSettings.maxThresholdPercentage,
