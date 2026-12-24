@@ -213,10 +213,8 @@ public enum VignetteMath {
 public final class VignetteEngine {
     /// Fixed peak vignette intensity reached at 1% battery.
     public static let maxIntensity: Double = 0.90
-    /// Duration of the plug-in fade when the green heal glow is enabled.
+    /// Duration of the plug-in fade and emerald heal glow transition.
     public static let healGlowDuration: TimeInterval = 1.65
-    /// Duration of the plug-in fade when the green heal glow is disabled.
-    public static let plainFadeDuration: TimeInterval = 0.85
 
     public private(set) var batteryStatus: BatteryStatus
     public private(set) var settings: VignetteSettings
@@ -228,10 +226,8 @@ public final class VignetteEngine {
     // Healing / fade-out transition state
     private var isHealing: Bool = false
     private var healingElapsed: TimeInterval = 0.0
-    private var healingDuration: TimeInterval = VignetteEngine.healGlowDuration
     private var healingStartRedIntensity: Double = 0.0
     private var healingStartRedSpread: Double = 0.0
-    private var healingUseGreenGlow: Bool = true
 
     public init(
         batteryStatus: BatteryStatus = .unavailable,
@@ -312,8 +308,6 @@ public final class VignetteEngine {
 
         isHealing = true
         healingElapsed = 0.0
-        healingUseGreenGlow = settings.healGlowEnabled
-        healingDuration = settings.healGlowEnabled ? Self.healGlowDuration : Self.plainFadeDuration
         healingStartRedIntensity = startingRed
         healingStartRedSpread = max(currentFrame.redSpread, 0.25)
         smoothedSeverity = 0.0
@@ -328,28 +322,17 @@ public final class VignetteEngine {
         // 1. Active healing / plug-in fade-out transition
         if isHealing {
             healingElapsed += dt
-            let progress = clamp(healingElapsed / healingDuration, min: 0.0, max: 1.0)
+            let progress = clamp(healingElapsed / Self.healGlowDuration, min: 0.0, max: 1.0)
 
-            // Red drains away smoothly in the first half when heal glow is enabled,
-            // or over the full duration when plain fade is chosen.
-            let redFadeProgress = healingUseGreenGlow
-                ? clamp(progress / 0.42, min: 0.0, max: 1.0)
-                : progress
+            // Red drains away smoothly as the soft emerald heal glow washes in.
+            let redFadeProgress = clamp(progress / 0.42, min: 0.0, max: 1.0)
             let redFactor = pow(1.0 - redFadeProgress, 1.8)
             let redIntensity = healingStartRedIntensity * redFactor
             let redSpread = healingStartRedSpread * (0.4 + 0.6 * redFactor)
 
-            let healIntensity: Double
-            let healSpread: Double
-            if healingUseGreenGlow {
-                let envelope = VignetteMath.healGlowEnvelope(progress: progress)
-                // Gentle emerald edge wash, capped so it feels refreshing rather than glaring.
-                healIntensity = 0.42 * envelope
-                healSpread = 0.35 + 0.25 * envelope
-            } else {
-                healIntensity = 0.0
-                healSpread = 0.0
-            }
+            let envelope = VignetteMath.healGlowEnvelope(progress: progress)
+            let healIntensity = 0.42 * envelope
+            let healSpread = 0.35 + 0.25 * envelope
 
             if progress >= 1.0 {
                 cancelHealing()

@@ -15,21 +15,16 @@ public struct VignetteSettings: Equatable, Codable, Sendable {
     /// Enables the slow pulsing modulation that speeds up as battery approaches 1%.
     public var heartbeatEnabled: Bool
 
-    /// Enables a brief soft green "healed" glow before fading out when power is connected.
-    public var healGlowEnabled: Bool
-
     /// Desired Launch at Login preference (synchronized with `SMAppService` on macOS).
     public var launchAtLogin: Bool
 
     public init(
         thresholdPercentage: Int = 10,
         heartbeatEnabled: Bool = true,
-        healGlowEnabled: Bool = true,
         launchAtLogin: Bool = false
     ) {
         self.thresholdPercentage = Self.clampThreshold(thresholdPercentage)
         self.heartbeatEnabled = heartbeatEnabled
-        self.healGlowEnabled = healGlowEnabled
         self.launchAtLogin = launchAtLogin
     }
 
@@ -67,7 +62,6 @@ public final class UserDefaultsSettingsStore: SettingsStoring {
         return VignetteSettings(
             thresholdPercentage: decoded.thresholdPercentage,
             heartbeatEnabled: decoded.heartbeatEnabled,
-            healGlowEnabled: decoded.healGlowEnabled,
             launchAtLogin: decoded.launchAtLogin
         )
     }

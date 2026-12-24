@@ -102,30 +102,10 @@ final class VignetteEngineTests: XCTestCase {
             }
         }
 
-        XCTAssertTrue(sawGreenHealGlow, "Expected soft green heal glow when plugging in with healGlowEnabled = true")
+        XCTAssertTrue(sawGreenHealGlow, "Expected soft green heal glow when plugging in")
         XCTAssertFalse(engine.currentFrame.isVisible)
         XCTAssertEqual(engine.currentFrame.mode, .dormant)
         XCTAssertFalse(engine.needsAnimationTick)
-    }
-
-    func testPluggingInWithoutHealGlowFadesRedWithoutGreen() {
-        var settings = VignetteSettings.default
-        settings.healGlowEnabled = false
-        let low = BatteryStatus(percentage: 4, isCharging: false, isPluggedIn: false, powerSource: .battery)
-        let engine = VignetteEngine(batteryStatus: low, settings: settings)
-
-        engine.updateBatteryStatus(
-            BatteryStatus(percentage: 4, isCharging: true, isPluggedIn: true, powerSource: .acPower)
-        )
-
-        var maxGreen = 0.0
-        for _ in 0..<50 {
-            let frame = engine.tick(dt: 1.0 / 30.0)
-            maxGreen = max(maxGreen, frame.healIntensity)
-        }
-
-        XCTAssertEqual(maxGreen, 0.0, accuracy: 0.0001)
-        XCTAssertFalse(engine.currentFrame.isVisible)
     }
 
     func testGradientStopsAreOrderedWithClearCenter() {

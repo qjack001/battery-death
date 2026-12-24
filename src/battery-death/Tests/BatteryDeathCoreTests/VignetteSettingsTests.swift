@@ -7,7 +7,6 @@ final class VignetteSettingsTests: XCTestCase {
         let settings = VignetteSettings.default
         XCTAssertEqual(settings.thresholdPercentage, 10)
         XCTAssertTrue(settings.heartbeatEnabled)
-        XCTAssertTrue(settings.healGlowEnabled)
         XCTAssertFalse(settings.launchAtLogin)
     }
 
@@ -33,7 +32,6 @@ final class VignetteSettingsTests: XCTestCase {
         let custom = VignetteSettings(
             thresholdPercentage: 15,
             heartbeatEnabled: false,
-            healGlowEnabled: false,
             launchAtLogin: true
         )
         store.save(custom)

@@ -114,12 +114,6 @@ final class AppController: ObservableObject {
         applySettingsUpdate(updated)
     }
 
-    func setHealGlowEnabled(_ enabled: Bool) {
-        var updated = settings
-        updated.healGlowEnabled = enabled
-        applySettingsUpdate(updated)
-    }
-
     func setLaunchAtLogin(_ enabled: Bool) {
         launchAtLoginError = nil
         do {

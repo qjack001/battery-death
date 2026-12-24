@@ -64,53 +64,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         controller?.setPopoverOpen(false)
     }
 
+    private static let menuBarSymbolName = "battery.25"
+
     private func updateStatusItemAppearance() {
         guard let button = statusItem?.button, let controller else { return }
 
         let status = controller.batteryStatus
         let isDying = controller.isRealDyingActive
-        let symbolName = menuBarSymbolName(for: status)
 
         let baseImage = NSImage(
-            systemSymbolName: symbolName,
+            systemSymbolName: Self.menuBarSymbolName,
             accessibilityDescription: "Battery Death"
         )
+
+        button.title = ""
 
         if isDying {
             let config = NSImage.SymbolConfiguration(paletteColors: [.systemRed])
             let colored = baseImage?.withSymbolConfiguration(config)
             colored?.isTemplate = false
             button.image = colored
-            button.attributedTitle = NSAttributedString(
-                string: " \(status.percentage)%",
-                attributes: [
-                    .foregroundColor: NSColor.systemRed,
-                    .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold),
-                ]
-            )
             button.toolTip = "Battery Death — \(status.percentage)% (Plug in to clear vignette)"
         } else {
             baseImage?.isTemplate = true
             button.image = baseImage
-            button.attributedTitle = NSAttributedString(string: "")
-            button.title = ""
             if status.hasBattery {
                 button.toolTip = "Battery Death — \(status.percentage)%"
             } else {
                 button.toolTip = "Battery Death"
             }
-        }
-    }
-
-    private func menuBarSymbolName(for status: BatteryStatus) -> String {
-        guard status.hasBattery else { return "powerplug" }
-        if status.isPluggedIn { return "battery.100.bolt" }
-        switch status.percentage {
-        case 85...100: return "battery.100"
-        case 60..<85: return "battery.75"
-        case 35..<60: return "battery.50"
-        case 15..<35: return "battery.25"
-        default: return "battery.0"
         }
     }
 }

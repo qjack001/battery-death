@@ -103,9 +103,6 @@ struct MenuBarPopoverView: View {
             Toggle("Heartbeat pulse", isOn: heartbeatBinding)
                 .font(.callout)
 
-            Toggle("Plug-in heal glow", isOn: healGlowBinding)
-                .font(.callout)
-
             VStack(alignment: .leading, spacing: 4) {
                 Toggle("Launch at Login", isOn: launchAtLoginBinding)
                     .font(.callout)
@@ -192,13 +189,6 @@ struct MenuBarPopoverView: View {
         Binding(
             get: { controller.settings.heartbeatEnabled },
             set: { controller.setHeartbeatEnabled($0) }
-        )
-    }
-
-    private var healGlowBinding: Binding<Bool> {
-        Binding(
-            get: { controller.settings.healGlowEnabled },
-            set: { controller.setHealGlowEnabled($0) }
         )
     }
 
