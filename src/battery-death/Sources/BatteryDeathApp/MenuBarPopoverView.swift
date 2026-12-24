@@ -5,6 +5,8 @@ import SwiftUI
 struct MenuBarPopoverView: View {
     @ObservedObject var controller: AppController
     @State private var thresholdText: String
+    @State private var isQuitHovering: Bool = false
+    @FocusState private var isThresholdFocused: Bool
 
     @MainActor
     init(controller: AppController) {
@@ -13,21 +15,32 @@ struct MenuBarPopoverView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 0) {
             headerSection
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+                .padding(.bottom, 12)
 
             Divider()
+                .padding(.horizontal, 12)
 
             settingsSection
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
 
             Divider()
+                .padding(.horizontal, 12)
 
-            footerSection
+            quitSection
+                .padding(.horizontal, 6)
+                .padding(.vertical, 6)
         }
-        .padding(16)
-        .frame(width: 296)
+        .frame(width: 280)
         .onAppear {
             thresholdText = "\(controller.settings.thresholdPercentage)"
+            Task { @MainActor in
+                isThresholdFocused = false
+            }
         }
         .onDisappear {
             commitThresholdText()
@@ -37,29 +50,15 @@ struct MenuBarPopoverView: View {
     // MARK: - Header
 
     private var headerSection: some View {
-        HStack(alignment: .center, spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(statusAccentColor.opacity(0.16))
-                    .frame(width: 40, height: 40)
-
-                Image(systemName: batterySymbolName)
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(statusAccentColor)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .center, spacing: 8) {
+                Text("Battery Death")
+                    .font(.system(size: 14, weight: .semibold))
+                Spacer()
+                statusPill
             }
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(batteryHeadline)
-                        .font(.system(size: 15, weight: .semibold))
-                    Spacer()
-                    statusPill
-                }
-
-                Text(batterySubheadline)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            headerSubtitle
         }
     }
 
@@ -72,25 +71,32 @@ struct MenuBarPopoverView: View {
             .background(statusAccentColor.opacity(0.14), in: Capsule())
     }
 
+    @ViewBuilder
+    private var headerSubtitle: some View {
+        if controller.isRealDyingActive {
+            Label("Plug in to clear", systemImage: "powerplug.fill")
+                .font(.caption)
+                .foregroundStyle(.red)
+        } else {
+            Text(dormantSubtitleText)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     // MARK: - Settings
 
     private var settingsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
+            Text("Settings")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+
             HStack(spacing: 6) {
                 Text("Trigger at or below")
                     .font(.callout)
                 Spacer()
-                TextField("", text: thresholdTextBinding)
-                    .textFieldStyle(.roundedBorder)
-                    .multilineTextAlignment(.trailing)
-                    .font(.callout.monospacedDigit())
-                    .frame(width: 44)
-                    .onSubmit {
-                        commitThresholdText()
-                    }
-                Text("%")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                thresholdField
                 Stepper(
                     "",
                     value: thresholdStepperBinding,
@@ -100,13 +106,28 @@ struct MenuBarPopoverView: View {
                 .controlSize(.small)
             }
 
-            Toggle("Heartbeat pulse", isOn: heartbeatBinding)
-                .font(.callout)
+            HStack {
+                Text("Heartbeat pulse")
+                    .font(.callout)
+                Spacer()
+                Toggle("", isOn: heartbeatBinding)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+            }
 
             VStack(alignment: .leading, spacing: 4) {
-                Toggle("Launch at Login", isOn: launchAtLoginBinding)
-                    .font(.callout)
-                    .disabled(!controller.launchAtLoginSupported)
+                HStack {
+                    Text("Launch at login")
+                        .font(.callout)
+                        .foregroundStyle(controller.launchAtLoginSupported ? .primary : .secondary)
+                    Spacer()
+                    Toggle("", isOn: launchAtLoginBinding)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .disabled(!controller.launchAtLoginSupported)
+                }
 
                 if let error = controller.launchAtLoginError {
                     Text(error)
@@ -114,7 +135,7 @@ struct MenuBarPopoverView: View {
                         .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if !controller.launchAtLoginSupported {
-                    Text("Run from Battery Death.app to enable Launch at Login.")
+                    Text("Run from Battery Death.app to enable Launch at login.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -123,28 +144,56 @@ struct MenuBarPopoverView: View {
         }
     }
 
-    // MARK: - Footer
+    private var thresholdField: some View {
+        HStack(spacing: 1) {
+            TextField("", text: thresholdTextBinding)
+                .textFieldStyle(.plain)
+                .multilineTextAlignment(.trailing)
+                .font(.callout.monospacedDigit())
+                .frame(width: 30)
+                .focused($isThresholdFocused)
+                .onSubmit {
+                    commitThresholdText()
+                }
+            Text("%")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .background(
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(Color(nsColor: .textBackgroundColor))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .stroke(
+                    isThresholdFocused ? Color.accentColor : Color(nsColor: .separatorColor),
+                    lineWidth: isThresholdFocused ? 1.5 : 1
+                )
+        )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            isThresholdFocused = true
+        }
+    }
 
-    private var footerSection: some View {
-        HStack {
-            if controller.isRealDyingActive {
-                Label("Plug in charger to clear", systemImage: "powerplug.fill")
-                    .font(.caption)
-                    .foregroundStyle(.red)
-            } else {
-                Text("Battery Death")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+    // MARK: - Footer (Native Menu Row)
 
-            Spacer()
-
-            Button("Quit") {
-                NSApplication.shared.terminate(nil)
-            }
-            .buttonStyle(.borderless)
-            .font(.callout)
-            .foregroundStyle(.secondary)
+    private var quitSection: some View {
+        Button {
+            NSApplication.shared.terminate(nil)
+        } label: {
+            Text("Quit Battery Death")
+                .font(.callout)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(MenuRowButtonStyle(isHovering: isQuitHovering))
+        .onHover { hovering in
+            isQuitHovering = hovering
         }
     }
 
@@ -201,67 +250,49 @@ struct MenuBarPopoverView: View {
 
     // MARK: - Display Helpers
 
-    private var batteryHeadline: String {
-        guard controller.batteryStatus.hasBattery else {
-            return "AC Power"
-        }
-        return "\(controller.batteryStatus.percentage)% Battery"
-    }
-
-    private var batterySubheadline: String {
+    private var dormantSubtitleText: String {
         let status = controller.batteryStatus
         guard status.hasBattery else {
-            return "No internal battery detected"
-        }
-        if status.isCharging {
-            return "Charging"
+            return "Plugged in"
         }
         if status.isPluggedIn {
-            return "Plugged in (not charging)"
-        }
-        if let mins = status.timeRemainingMinutes {
-            let hours = mins / 60
-            let rem = mins % 60
-            if hours > 0 {
-                return "On battery • \(hours)h \(rem)m remaining"
+            if status.percentage >= 100 || !status.isCharging {
+                return "Plugged in"
             }
-            return "On battery • \(rem)m remaining"
+            return "Charging"
         }
-        return "On battery"
-    }
-
-    private var batterySymbolName: String {
-        let status = controller.batteryStatus
-        guard status.hasBattery else { return "powerplug.fill" }
-        if status.isPluggedIn { return "battery.100.bolt" }
-        switch status.percentage {
-        case 85...100: return "battery.100"
-        case 60..<85: return "battery.75"
-        case 35..<60: return "battery.50"
-        case 15..<35: return "battery.25"
-        default: return "battery.0"
-        }
+        return "\(status.percentage)% remaining"
     }
 
     private var statusBadgeText: String {
-        switch controller.currentMode {
-        case .dormant:
-            return "Dormant"
-        case .dying:
-            return "Dying"
-        case .healing:
-            return "Healing"
-        }
+        controller.isRealDyingActive ? "Dying" : "Dormant"
     }
 
     private var statusAccentColor: Color {
-        switch controller.currentMode {
-        case .dormant:
-            return controller.batteryStatus.isPluggedIn ? .green : .secondary
-        case .dying:
+        if controller.isRealDyingActive {
             return .red
-        case .healing:
+        }
+        if controller.batteryStatus.isPluggedIn {
             return .green
         }
+        return .secondary
+    }
+}
+
+private struct MenuRowButtonStyle: ButtonStyle {
+    let isHovering: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let isHighlighted = isHovering || configuration.isPressed
+        configuration.label
+            .foregroundStyle(isHighlighted ? Color.white : Color.primary)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(
+                        isHighlighted
+                            ? Color.accentColor.opacity(configuration.isPressed ? 0.85 : 1.0)
+                            : Color.clear
+                    )
+            )
     }
 }
