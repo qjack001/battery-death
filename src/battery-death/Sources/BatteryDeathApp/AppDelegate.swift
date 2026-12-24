@@ -64,35 +64,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         controller?.setPopoverOpen(false)
     }
 
-    private static let menuBarSymbolName = "battery.25"
-
     private func updateStatusItemAppearance() {
         guard let button = statusItem?.button, let controller else { return }
 
         let status = controller.batteryStatus
         let isDying = controller.isRealDyingActive
 
-        let baseImage = NSImage(
-            systemSymbolName: Self.menuBarSymbolName,
-            accessibilityDescription: "Battery Death"
-        )
-
         button.title = ""
+        button.image = MenuBarIcon.makeImage(isDying: isDying)
 
         if isDying {
-            let config = NSImage.SymbolConfiguration(paletteColors: [.systemRed])
-            let colored = baseImage?.withSymbolConfiguration(config)
-            colored?.isTemplate = false
-            button.image = colored
             button.toolTip = "Battery Death — \(status.percentage)% (Plug in to clear vignette)"
+        } else if status.hasBattery {
+            button.toolTip = "Battery Death — \(status.percentage)%"
         } else {
-            baseImage?.isTemplate = true
-            button.image = baseImage
-            if status.hasBattery {
-                button.toolTip = "Battery Death — \(status.percentage)%"
-            } else {
-                button.toolTip = "Battery Death"
-            }
+            button.toolTip = "Battery Death"
         }
     }
 }
