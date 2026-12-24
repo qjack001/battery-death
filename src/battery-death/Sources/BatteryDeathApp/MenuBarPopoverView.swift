@@ -4,14 +4,11 @@ import SwiftUI
 
 struct MenuBarPopoverView: View {
     @ObservedObject var controller: AppController
-    @State private var thresholdText: String
     @State private var isQuitHovering: Bool = false
-    @FocusState private var isThresholdFocused: Bool
 
     @MainActor
     init(controller: AppController) {
         _controller = ObservedObject(wrappedValue: controller)
-        _thresholdText = State(initialValue: "\(controller.settings.thresholdPercentage)")
     }
 
     var body: some View {
@@ -44,14 +41,12 @@ struct MenuBarPopoverView: View {
                 }
         )
         .onAppear {
-            thresholdText = "\(controller.settings.thresholdPercentage)"
             Task { @MainActor in
-                isThresholdFocused = false
                 NSApp.keyWindow?.makeFirstResponder(nil)
             }
         }
         .onDisappear {
-            commitThresholdText()
+            dismissThresholdFocus()
         }
     }
 
@@ -104,20 +99,16 @@ struct MenuBarPopoverView: View {
                 Text("Trigger at or below")
                     .font(.callout)
                 Spacer()
-                HStack(spacing: 4) {
-                    TextField("", text: thresholdTextBinding)
-                        .textFieldStyle(.roundedBorder)
-                        .multilineTextAlignment(.trailing)
-                        .font(.callout.monospacedDigit())
-                        .frame(width: 44)
-                        .focused($isThresholdFocused)
-                        .onSubmit {
-                            dismissThresholdFocus()
+                HStack(spacing: 5) {
+                    ThresholdNumberField(
+                        value: controller.settings.thresholdPercentage,
+                        minValue: VignetteSettings.minThresholdPercentage,
+                        maxValue: VignetteSettings.maxThresholdPercentage,
+                        onCommit: { newValue in
+                            controller.setThresholdPercentage(newValue)
                         }
-
-                    Text("%")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                    )
+                    .frame(width: 44, height: 22)
 
                     ThresholdStepper(
                         canIncrement: controller.settings.thresholdPercentage < VignetteSettings.maxThresholdPercentage,
@@ -193,40 +184,12 @@ struct MenuBarPopoverView: View {
 
     // MARK: - Bindings & Helpers
 
-    private var thresholdTextBinding: Binding<String> {
-        Binding(
-            get: { thresholdText },
-            set: { newValue in
-                let filtered = String(newValue.filter(\.isNumber).prefix(3))
-                thresholdText = filtered
-                if let parsed = Int(filtered),
-                   parsed >= VignetteSettings.minThresholdPercentage,
-                   parsed <= VignetteSettings.maxThresholdPercentage {
-                    controller.setThresholdPercentage(parsed)
-                }
-            }
-        )
-    }
-
     private func stepThreshold(by delta: Int) {
         let next = VignetteSettings.clampThreshold(controller.settings.thresholdPercentage + delta)
         controller.setThresholdPercentage(next)
-        thresholdText = "\(controller.settings.thresholdPercentage)"
-    }
-
-    private func commitThresholdText() {
-        if let parsed = Int(thresholdText) {
-            let clamped = VignetteSettings.clampThreshold(parsed)
-            controller.setThresholdPercentage(clamped)
-            thresholdText = "\(clamped)"
-        } else {
-            thresholdText = "\(controller.settings.thresholdPercentage)"
-        }
     }
 
     private func dismissThresholdFocus() {
-        commitThresholdText()
-        isThresholdFocused = false
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
 
@@ -278,6 +241,138 @@ struct MenuBarPopoverView: View {
             return .green
         }
         return .secondary
+    }
+}
+
+/// Native macOS `NSTextField` that selects the entire number on initial click,
+/// supports Up/Down arrow stepping while focused, and commits cleanly on Return or blur.
+private struct ThresholdNumberField: NSViewRepresentable {
+    let value: Int
+    let minValue: Int
+    let maxValue: Int
+    let onCommit: @MainActor (Int) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    func makeNSView(context: Context) -> SelectAllTextField {
+        let field = SelectAllTextField()
+        field.bezelStyle = .roundedBezel
+        field.alignment = .right
+        field.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        field.usesSingleLineMode = true
+        field.isEditable = true
+        field.isSelectable = true
+        field.delegate = context.coordinator
+        field.stringValue = "\(value)"
+        field.setContentHuggingPriority(.required, for: .vertical)
+        field.setContentCompressionResistancePriority(.required, for: .vertical)
+        return field
+    }
+
+    func updateNSView(_ nsView: SelectAllTextField, context: Context) {
+        context.coordinator.parent = self
+        // Avoid clobbering in-progress edits while the user is actively typing.
+        if nsView.currentEditor() == nil {
+            let formatted = "\(value)"
+            if nsView.stringValue != formatted {
+                nsView.stringValue = formatted
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: ThresholdNumberField
+
+        init(parent: ThresholdNumberField) {
+            self.parent = parent
+        }
+
+        func controlTextDidChange(_ obj: Notification) {
+            MainActor.assumeIsolated {
+                guard let field = obj.object as? NSTextField else { return }
+                let filtered = String(field.stringValue.filter(\.isNumber).prefix(3))
+                if field.stringValue != filtered {
+                    field.stringValue = filtered
+                }
+                if let parsed = Int(filtered),
+                   parsed >= parent.minValue,
+                   parsed <= parent.maxValue {
+                    parent.onCommit(parsed)
+                }
+            }
+        }
+
+        func controlTextDidEndEditing(_ obj: Notification) {
+            MainActor.assumeIsolated {
+                guard let field = obj.object as? NSTextField else { return }
+                commit(field: field)
+            }
+        }
+
+        func control(
+            _ control: NSControl,
+            textView: NSTextView,
+            doCommandBy commandSelector: Selector
+        ) -> Bool {
+            MainActor.assumeIsolated {
+                guard let field = control as? NSTextField else { return false }
+
+                switch commandSelector {
+                case #selector(NSResponder.insertNewline(_:)):
+                    commit(field: field)
+                    field.window?.makeFirstResponder(nil)
+                    return true
+
+                case #selector(NSResponder.cancelOperation(_:)):
+                    field.stringValue = "\(parent.value)"
+                    field.window?.makeFirstResponder(nil)
+                    return true
+
+                case #selector(NSResponder.moveUp(_:)):
+                    step(field: field, textView: textView, delta: 1)
+                    return true
+
+                case #selector(NSResponder.moveDown(_:)):
+                    step(field: field, textView: textView, delta: -1)
+                    return true
+
+                default:
+                    return false
+                }
+            }
+        }
+
+        @MainActor
+        private func commit(field: NSTextField) {
+            if let parsed = Int(field.stringValue) {
+                let clamped = min(parent.maxValue, max(parent.minValue, parsed))
+                parent.onCommit(clamped)
+                field.stringValue = "\(clamped)"
+            } else {
+                field.stringValue = "\(parent.value)"
+            }
+        }
+
+        @MainActor
+        private func step(field: NSTextField, textView: NSTextView, delta: Int) {
+            let base = Int(field.stringValue) ?? parent.value
+            let next = min(parent.maxValue, max(parent.minValue, base + delta))
+            parent.onCommit(next)
+            field.stringValue = "\(next)"
+            textView.selectAll(nil)
+        }
+    }
+}
+
+private final class SelectAllTextField: NSTextField {
+    override func mouseDown(with event: NSEvent) {
+        let wasEditing = currentEditor() != nil
+        super.mouseDown(with: event)
+        if !wasEditing, let editor = currentEditor(), editor.selectedRange.length == 0 {
+            editor.selectAll(nil)
+        }
     }
 }
 
