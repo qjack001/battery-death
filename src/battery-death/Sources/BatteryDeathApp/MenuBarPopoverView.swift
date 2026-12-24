@@ -32,7 +32,7 @@ struct MenuBarPopoverView: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 6)
         }
-        .frame(width: 230)
+        .frame(width: 236)
         .background(
             Color.clear
                 .contentShape(Rectangle())
@@ -108,7 +108,7 @@ struct MenuBarPopoverView: View {
                             controller.setThresholdPercentage(newValue)
                         }
                     )
-                    .frame(width: 38, height: 22)
+                    .frame(width: 46, height: 22)
 
                     ThresholdStepper(
                         canIncrement: controller.settings.thresholdPercentage < VignetteSettings.maxThresholdPercentage,
@@ -261,7 +261,11 @@ private struct ThresholdNumberField: NSViewRepresentable {
         field.bezelStyle = .roundedBezel
         field.alignment = .right
         field.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        field.usesSingleLineMode = true
+        field.usesSingleLineMode = false
+        field.maximumNumberOfLines = 1
+        field.lineBreakMode = .byClipping
+        field.cell?.wraps = false
+        field.cell?.isScrollable = false
         field.isEditable = true
         field.isSelectable = true
         field.delegate = context.coordinator
@@ -367,12 +371,19 @@ private struct ThresholdNumberField: NSViewRepresentable {
 }
 
 private final class SelectAllTextField: NSTextField {
-    override func mouseDown(with event: NSEvent) {
-        let wasEditing = currentEditor() != nil
-        super.mouseDown(with: event)
-        if !wasEditing, let editor = currentEditor(), editor.selectedRange.length == 0 {
-            editor.selectAll(nil)
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became {
+            Task { @MainActor [weak self] in
+                guard let self,
+                      let editor = self.currentEditor(),
+                      self.window?.firstResponder === editor else {
+                    return
+                }
+                editor.selectAll(nil)
+            }
         }
+        return became
     }
 }
 
