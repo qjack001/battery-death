@@ -1,0 +1,82 @@
+{
+  "color-space-for-untagged-svg-colors" : "srgb",
+  "fill-specializations" : [
+    {
+      "value" : {
+        "solid" : "srgb:0.11000,0.08600,0.11800,0.24000"
+      }
+    },
+    {
+      "appearance" : "dark",
+      "value" : {
+        "solid" : "srgb:0.06000,0.04500,0.07000,0.36000"
+      }
+    }
+  ],
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "glass" : true,
+          "image-name" : "sad-face.svg",
+          "name" : "Sad Face"
+        }
+      ],
+      "lighting" : "individual",
+      "name" : "Sad Face",
+      "shadow" : {
+        "kind" : "layer-color",
+        "opacity" : 0.5
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.15
+      }
+    },
+    {
+      "layers" : [
+        {
+          "glass" : true,
+          "image-name" : "battery-body.svg",
+          "name" : "Battery Body"
+        }
+      ],
+      "lighting" : "individual",
+      "name" : "Battery",
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.45
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.25
+      }
+    },
+    {
+      "layers" : [
+        {
+          "glass" : false,
+          "image-name" : "red-vignette.png",
+          "name" : "Red Vignette"
+        }
+      ],
+      "name" : "Red Vignette",
+      "shadow" : {
+        "kind" : "none",
+        "opacity" : 0
+      },
+      "specular" : false,
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : [
+      "macOS"
+    ]
+  }
+}
