@@ -31,8 +31,7 @@ final class BatteryMonitor {
                 currentCapacity: description[kIOPSCurrentCapacityKey] as? Int,
                 maxCapacity: description[kIOPSMaxCapacityKey] as? Int,
                 isCharging: (description[kIOPSIsChargingKey] as? Bool) ?? false,
-                powerSourceState: description[kIOPSPowerSourceStateKey] as? String,
-                timeToEmptyMinutes: description[kIOPSTimeToEmptyKey] as? Int
+                powerSourceState: description[kIOPSPowerSourceStateKey] as? String
             )
             records.append(record)
         }

@@ -49,5 +49,6 @@ Once installed, open **Battery Death** from `/Applications` (or Spotlight). It r
   - `VignetteOverlayWindow.swift` — Borderless, non-activating, click-through `NSPanel` backed by GPU `CAGradientLayer`s.
   - `VignetteOverlayManager.swift` — Multi-display coordinator handling `NSScreen` changes, Space switches, and wake events.
   - `AppController.swift` — Coordinates state, settings persistence, `SMAppService` Launch at Login, and the on-demand 30 Hz animation timer.
-  - `MenuBarPopoverView.swift` & `AppDelegate.swift` — Static menu bar icon (turns red while dying) and native SwiftUI popover.
+  - `MenuBarIcon.swift` & `AppDelegate.swift` — Custom Sad Mac X-eyed battery vector icon (turns red while dying) and menu bar popover host.
+  - `MenuBarPopoverView.swift` & `ThresholdControls.swift` — Compact macOS popover UI, select-all numeric threshold input, and min/max-dimming stepper.
 - **`Tests/BatteryDeathCoreTests/`** — Unit tests for battery parsing, settings clamping/persistence, severity/BPM math, plug-in healing transitions, and gradient stops.

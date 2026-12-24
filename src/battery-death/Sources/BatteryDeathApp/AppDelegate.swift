@@ -1,12 +1,12 @@
 import AppKit
-import BatteryDeathCore
 import SwiftUI
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
     private var controller: AppController?
+    private var lastRenderedIsDying: Bool?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if let button = item.button {
             button.action = #selector(togglePopover(_:))
             button.target = self
+            button.title = ""
             button.toolTip = "Battery Death"
         }
         statusItem = item
@@ -40,7 +41,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let popover = NSPopover()
         popover.behavior = .transient
         popover.animates = true
-        popover.delegate = self
         popover.contentViewController = NSHostingController(
             rootView: MenuBarPopoverView(controller: controller)
         )
@@ -53,25 +53,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if popover.isShown {
             popover.performClose(sender)
         } else {
-            controller?.setPopoverOpen(true)
+            controller?.refreshLaunchAtLoginStatus()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             NSApp.activate(ignoringOtherApps: true)
             popover.contentViewController?.view.window?.makeKey()
         }
     }
 
-    func popoverDidClose(_ notification: Notification) {
-        controller?.setPopoverOpen(false)
-    }
-
     private func updateStatusItemAppearance() {
         guard let button = statusItem?.button, let controller else { return }
 
         let status = controller.batteryStatus
-        let isDying = controller.isRealDyingActive
+        let isDying = controller.isDying
 
-        button.title = ""
-        button.image = MenuBarIcon.makeImage(isDying: isDying)
+        if lastRenderedIsDying != isDying {
+            button.image = MenuBarIcon.makeImage(isDying: isDying)
+            lastRenderedIsDying = isDying
+        }
 
         if isDying {
             button.toolTip = "Battery Death — \(status.percentage)% (Plug in to clear vignette)"

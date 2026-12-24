@@ -5,9 +5,9 @@ public enum VignetteMode: Equatable, Sendable {
     /// Battery is healthy or plugged in and no transition is active.
     case dormant
     /// Battery is low and unplugged; overlay cannot be dismissed until plugged in.
-    case dying(percentage: Int, severity: Double)
-    /// Charger was just connected; fading out / healing.
-    case healing(progress: Double)
+    case dying
+    /// Charger was just connected; fading out with the emerald heal glow.
+    case healing
 }
 
 /// An RGBA color stop in sRGB space for a radial vignette gradient.
@@ -38,10 +38,6 @@ public struct VignetteRenderFrame: Equatable, Sendable {
     public let healIntensity: Double
     /// How far inward the heal glow reaches (`0.0...1.0`).
     public let healSpread: Double
-    /// Current pulse waveform value (`0.0...1.0`).
-    public let pulseLevel: Double
-    /// Current effective pulse rate in BPM (0 when inactive or pulse disabled).
-    public let heartbeatBPM: Double
     /// Current state machine mode.
     public let mode: VignetteMode
 
@@ -50,16 +46,12 @@ public struct VignetteRenderFrame: Equatable, Sendable {
         redSpread: Double = 0,
         healIntensity: Double = 0,
         healSpread: Double = 0,
-        pulseLevel: Double = 0,
-        heartbeatBPM: Double = 0,
         mode: VignetteMode = .dormant
     ) {
         self.redIntensity = min(1.0, max(0.0, redIntensity))
         self.redSpread = min(1.0, max(0.0, redSpread))
         self.healIntensity = min(1.0, max(0.0, healIntensity))
         self.healSpread = min(1.0, max(0.0, healSpread))
-        self.pulseLevel = min(1.0, max(0.0, pulseLevel))
-        self.heartbeatBPM = max(0.0, heartbeatBPM)
         self.mode = mode
     }
 
@@ -235,8 +227,7 @@ public final class VignetteEngine {
     ) {
         self.batteryStatus = batteryStatus
         self.settings = settings
-        let initialTarget = computeLiveTargetSeverity()
-        self.smoothedSeverity = initialTarget
+        self.smoothedSeverity = computeLiveTargetSeverity()
         self.currentFrame = evaluateFrame(dt: 0)
     }
 
@@ -250,10 +241,7 @@ public final class VignetteEngine {
         if abs(target - smoothedSeverity) > 0.001 {
             return true
         }
-        if smoothedSeverity > 0.002 && settings.heartbeatEnabled {
-            return true
-        }
-        return false
+        return smoothedSeverity > 0.002 && settings.heartbeatEnabled
     }
 
     /// Updates live battery status from the OS power monitor.
@@ -344,9 +332,7 @@ public final class VignetteEngine {
                 redSpread: redSpread,
                 healIntensity: healIntensity,
                 healSpread: healSpread,
-                pulseLevel: 0.0,
-                heartbeatBPM: 0.0,
-                mode: .healing(progress: progress)
+                mode: .healing
             )
         }
 
@@ -372,17 +358,15 @@ public final class VignetteEngine {
             return .hidden
         }
 
-        let bpm: Double
         let pulseLevel: Double
         if settings.heartbeatEnabled {
-            bpm = VignetteMath.heartbeatBPM(forSeverity: smoothedSeverity)
+            let bpm = VignetteMath.heartbeatBPM(forSeverity: smoothedSeverity)
             if dt > 0 {
                 heartbeatPhase = (heartbeatPhase + dt * (bpm / 60.0))
                     .truncatingRemainder(dividingBy: 1.0)
             }
             pulseLevel = VignetteMath.heartbeatWaveform(phase: heartbeatPhase)
         } else {
-            bpm = 0.0
             pulseLevel = 0.0
         }
 
@@ -401,9 +385,7 @@ public final class VignetteEngine {
             redSpread: redSpread,
             healIntensity: 0.0,
             healSpread: 0.0,
-            pulseLevel: pulseLevel,
-            heartbeatBPM: bpm,
-            mode: .dying(percentage: batteryStatus.percentage, severity: smoothedSeverity)
+            mode: .dying
         )
     }
 }

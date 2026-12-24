@@ -79,11 +79,7 @@ final class VignetteEngineTests: XCTestCase {
         }
 
         XCTAssertGreaterThan(engine.currentFrame.redIntensity, atTen)
-        if case .dying(let pct, _) = engine.currentFrame.mode {
-            XCTAssertEqual(pct, 2)
-        } else {
-            XCTFail("Expected dying mode at 2%")
-        }
+        XCTAssertEqual(engine.currentFrame.mode, .dying)
     }
 
     func testPluggingInTriggersHealGlowThenSettlesHidden() {
@@ -114,7 +110,7 @@ final class VignetteEngineTests: XCTestCase {
             redSpread: 0.65,
             healIntensity: 0.35,
             healSpread: 0.45,
-            mode: .dying(percentage: 3, severity: 0.76)
+            mode: .dying
         )
 
         let redStops = frame.redGradientStops()

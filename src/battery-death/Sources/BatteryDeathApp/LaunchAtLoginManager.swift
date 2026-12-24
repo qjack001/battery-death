@@ -10,7 +10,7 @@ final class LaunchAtLoginManager {
         var errorDescription: String? {
             switch self {
             case .requiresAppBundle:
-                return "Build and run Battery Death.app to enable Launch at Login."
+                return "Build and run Battery Death.app to enable Launch at login."
             }
         }
     }

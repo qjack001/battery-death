@@ -10,49 +10,35 @@ import QuartzCore
 final class AppController: ObservableObject {
     @Published private(set) var batteryStatus: BatteryStatus
     @Published private(set) var settings: VignetteSettings
-    @Published private(set) var currentMode: VignetteMode = .dormant
     @Published private(set) var launchAtLoginSupported: Bool
     @Published private(set) var launchAtLoginError: String?
 
-    /// Invoked whenever menu bar icon state may have changed (battery level, power state, or dying mode).
+    /// Invoked whenever menu bar icon or tooltip state may have changed.
     var onMenuBarNeedsUpdate: (() -> Void)?
 
     private let settingsStore: SettingsStoring
-    private let batteryMonitor: BatteryMonitor
-    private let overlayManager: VignetteOverlayManager
-    private let launchAtLoginManager: LaunchAtLoginManager
+    private let batteryMonitor = BatteryMonitor()
+    private let overlayManager = VignetteOverlayManager()
+    private let launchAtLoginManager = LaunchAtLoginManager()
     private let engine: VignetteEngine
 
     private var animationTimer: Timer?
     private var lastTickTime: CFTimeInterval?
     private var wakeObserver: NSObjectProtocol?
 
-    init(
-        settingsStore: SettingsStoring = UserDefaultsSettingsStore(),
-        batteryMonitor: BatteryMonitor? = nil,
-        overlayManager: VignetteOverlayManager? = nil,
-        launchAtLoginManager: LaunchAtLoginManager? = nil
-    ) {
-        let resolvedMonitor = batteryMonitor ?? BatteryMonitor()
-        let resolvedOverlay = overlayManager ?? VignetteOverlayManager()
-        let resolvedLoginManager = launchAtLoginManager ?? LaunchAtLoginManager()
-
+    init(settingsStore: SettingsStoring = UserDefaultsSettingsStore()) {
         self.settingsStore = settingsStore
-        self.batteryMonitor = resolvedMonitor
-        self.overlayManager = resolvedOverlay
-        self.launchAtLoginManager = resolvedLoginManager
 
         var loadedSettings = settingsStore.load()
-        self.launchAtLoginSupported = resolvedLoginManager.isSupported
-        if resolvedLoginManager.isSupported {
-            loadedSettings.launchAtLogin = resolvedLoginManager.isEnabled
+        self.launchAtLoginSupported = launchAtLoginManager.isSupported
+        if launchAtLoginManager.isSupported {
+            loadedSettings.launchAtLogin = launchAtLoginManager.isEnabled
         }
 
         let initialBattery = BatteryMonitor.readCurrentStatus()
         self.batteryStatus = initialBattery
         self.settings = loadedSettings
         self.engine = VignetteEngine(batteryStatus: initialBattery, settings: loadedSettings)
-        self.currentMode = engine.currentFrame.mode
     }
 
     func start() {
@@ -87,10 +73,8 @@ final class AppController: ObservableObject {
         overlayManager.stopObserving()
     }
 
-    // MARK: - Popover Lifecycle
-
-    func setPopoverOpen(_ open: Bool) {
-        guard open else { return }
+    /// Re-syncs the Launch at login toggle against System Settings when opening the popover.
+    func refreshLaunchAtLoginStatus() {
         if launchAtLoginManager.isSupported {
             let actual = launchAtLoginManager.isEnabled
             if settings.launchAtLogin != actual {
@@ -105,12 +89,14 @@ final class AppController: ObservableObject {
     func setThresholdPercentage(_ value: Int) {
         var updated = settings
         updated.thresholdPercentage = value
+        guard updated != settings else { return }
         applySettingsUpdate(updated)
     }
 
     func setHeartbeatEnabled(_ enabled: Bool) {
         var updated = settings
         updated.heartbeatEnabled = enabled
+        guard updated != settings else { return }
         applySettingsUpdate(updated)
     }
 
@@ -123,35 +109,29 @@ final class AppController: ObservableObject {
             applySettingsUpdate(updated)
         } catch {
             launchAtLoginError = error.localizedDescription
-            // Revert toggle to actual OS state.
             var updated = settings
             updated.launchAtLogin = launchAtLoginManager.isEnabled
             settings = updated
         }
     }
 
-    // MARK: - Derived Menu Bar State
+    // MARK: - Derived State
 
-    /// True when the battery is actively triggering the dying vignette.
-    var isRealDyingActive: Bool {
-        if case .dying = engine.currentFrame.mode {
-            return true
-        }
-        return batteryStatus.isDischargingOnBattery
+    /// True when the battery is discharging at or below the configured threshold.
+    var isDying: Bool {
+        batteryStatus.isDischargingOnBattery
             && batteryStatus.percentage <= settings.thresholdPercentage
     }
 
     // MARK: - Internal Engine & Timer Management
 
     private func handleBatteryUpdate(_ status: BatteryStatus) {
-        let changed = status != batteryStatus
+        guard status != batteryStatus else { return }
         batteryStatus = status
 
         let frame = engine.updateBatteryStatus(status)
         applyFrame(frame)
-        if changed {
-            onMenuBarNeedsUpdate?()
-        }
+        onMenuBarNeedsUpdate?()
     }
 
     private func applySettingsUpdate(_ newSettings: VignetteSettings) {
@@ -163,12 +143,7 @@ final class AppController: ObservableObject {
     }
 
     private func applyFrame(_ frame: VignetteRenderFrame) {
-        let modeChanged = frame.mode != currentMode
         overlayManager.render(frame: frame)
-        if modeChanged {
-            currentMode = frame.mode
-            onMenuBarNeedsUpdate?()
-        }
         syncAnimationTimer()
     }
 
@@ -206,7 +181,6 @@ final class AppController: ObservableObject {
         let dt = lastTickTime.map { now - $0 } ?? (1.0 / 30.0)
         lastTickTime = now
 
-        let frame = engine.tick(dt: dt)
-        applyFrame(frame)
+        applyFrame(engine.tick(dt: dt))
     }
 }

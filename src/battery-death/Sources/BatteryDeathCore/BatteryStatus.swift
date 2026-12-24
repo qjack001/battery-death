@@ -20,27 +20,19 @@ public struct BatteryStatus: Equatable, Codable, Sendable {
     public let powerSource: PowerSource
     /// False on desktop Macs without an internal battery.
     public let hasBattery: Bool
-    /// Estimated minutes remaining until empty, when reported and valid.
-    public let timeRemainingMinutes: Int?
 
     public init(
         percentage: Int,
         isCharging: Bool,
         isPluggedIn: Bool,
         powerSource: PowerSource,
-        hasBattery: Bool = true,
-        timeRemainingMinutes: Int? = nil
+        hasBattery: Bool = true
     ) {
         self.percentage = min(100, max(0, percentage))
         self.isCharging = isCharging
         self.isPluggedIn = isPluggedIn
         self.powerSource = powerSource
         self.hasBattery = hasBattery
-        if let mins = timeRemainingMinutes, mins > 0 {
-            self.timeRemainingMinutes = mins
-        } else {
-            self.timeRemainingMinutes = nil
-        }
     }
 
     /// Fallback status when no internal battery is present (e.g. Mac Studio / Mac mini).
@@ -49,8 +41,7 @@ public struct BatteryStatus: Equatable, Codable, Sendable {
         isCharging: false,
         isPluggedIn: true,
         powerSource: .acPower,
-        hasBattery: false,
-        timeRemainingMinutes: nil
+        hasBattery: false
     )
 
     /// True when the system is running on internal battery power and not plugged in.
@@ -67,7 +58,6 @@ public struct RawPowerSourceRecord: Equatable, Sendable {
     public let maxCapacity: Int?
     public let isCharging: Bool
     public let powerSourceState: String?
-    public let timeToEmptyMinutes: Int?
 
     public init(
         type: String?,
@@ -75,8 +65,7 @@ public struct RawPowerSourceRecord: Equatable, Sendable {
         currentCapacity: Int?,
         maxCapacity: Int?,
         isCharging: Bool = false,
-        powerSourceState: String?,
-        timeToEmptyMinutes: Int? = nil
+        powerSourceState: String?
     ) {
         self.type = type
         self.isPresent = isPresent
@@ -84,7 +73,6 @@ public struct RawPowerSourceRecord: Equatable, Sendable {
         self.maxCapacity = maxCapacity
         self.isCharging = isCharging
         self.powerSourceState = powerSourceState
-        self.timeToEmptyMinutes = timeToEmptyMinutes
     }
 }
 
@@ -120,8 +108,7 @@ public enum BatteryStatusParser {
             isCharging: record.isCharging,
             isPluggedIn: isPluggedIn,
             powerSource: source,
-            hasBattery: true,
-            timeRemainingMinutes: record.timeToEmptyMinutes
+            hasBattery: true
         )
     }
 

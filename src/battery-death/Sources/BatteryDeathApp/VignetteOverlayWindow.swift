@@ -53,40 +53,26 @@ final class VignetteOverlayView: NSView {
     func apply(frame: VignetteRenderFrame) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-
-        let redStops = frame.redGradientStops()
-        if redStops.isEmpty {
-            redVignetteLayer.isHidden = true
-        } else {
-            redVignetteLayer.isHidden = false
-            redVignetteLayer.colors = redStops.map {
-                CGColor(
-                    srgbRed: CGFloat($0.red),
-                    green: CGFloat($0.green),
-                    blue: CGFloat($0.blue),
-                    alpha: CGFloat($0.alpha)
-                )
-            }
-            redVignetteLayer.locations = redStops.map { NSNumber(value: $0.location) }
-        }
-
-        let healStops = frame.healGradientStops()
-        if healStops.isEmpty {
-            healVignetteLayer.isHidden = true
-        } else {
-            healVignetteLayer.isHidden = false
-            healVignetteLayer.colors = healStops.map {
-                CGColor(
-                    srgbRed: CGFloat($0.red),
-                    green: CGFloat($0.green),
-                    blue: CGFloat($0.blue),
-                    alpha: CGFloat($0.alpha)
-                )
-            }
-            healVignetteLayer.locations = healStops.map { NSNumber(value: $0.location) }
-        }
-
+        apply(stops: frame.redGradientStops(), to: redVignetteLayer)
+        apply(stops: frame.healGradientStops(), to: healVignetteLayer)
         CATransaction.commit()
+    }
+
+    private func apply(stops: [GradientColorStop], to layer: CAGradientLayer) {
+        guard !stops.isEmpty else {
+            layer.isHidden = true
+            return
+        }
+        layer.isHidden = false
+        layer.colors = stops.map {
+            CGColor(
+                srgbRed: CGFloat($0.red),
+                green: CGFloat($0.green),
+                blue: CGFloat($0.blue),
+                alpha: CGFloat($0.alpha)
+            )
+        }
+        layer.locations = stops.map { NSNumber(value: $0.location) }
     }
 
     private func updateLayerFrames() {

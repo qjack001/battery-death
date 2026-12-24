@@ -10,8 +10,7 @@ final class BatteryStatusTests: XCTestCase {
                 currentCapacity: 8,
                 maxCapacity: 100,
                 isCharging: false,
-                powerSourceState: "Battery Power",
-                timeToEmptyMinutes: 37
+                powerSourceState: "Battery Power"
             ),
         ]
 
@@ -22,7 +21,6 @@ final class BatteryStatusTests: XCTestCase {
         XCTAssertFalse(status.isPluggedIn)
         XCTAssertTrue(status.isDischargingOnBattery)
         XCTAssertEqual(status.powerSource, .battery)
-        XCTAssertEqual(status.timeRemainingMinutes, 37)
     }
 
     func testIgnoresNonInternalAccessoryBatteries() {
@@ -59,8 +57,7 @@ final class BatteryStatusTests: XCTestCase {
                 currentCapacity: 5,
                 maxCapacity: 100,
                 isCharging: false,
-                powerSourceState: "AC Power",
-                timeToEmptyMinutes: -1
+                powerSourceState: "AC Power"
             ),
         ]
 
@@ -68,7 +65,6 @@ final class BatteryStatusTests: XCTestCase {
         XCTAssertTrue(status.isPluggedIn)
         XCTAssertFalse(status.isCharging)
         XCTAssertFalse(status.isDischargingOnBattery)
-        XCTAssertNil(status.timeRemainingMinutes)
     }
 
     func testEmptyRecordsReturnsUnavailableDesktopStatus() {

@@ -48,25 +48,11 @@ final class VignetteOverlayManager {
     /// Orders windows out completely when hidden so WindowServer does zero compositing.
     func render(frame: VignetteRenderFrame) {
         lastFrame = frame
-
-        if !frame.isVisible {
-            for window in windowsByDisplayID.values where window.isVisible {
-                window.apply(frame: .hidden)
-                window.orderOut(nil)
-            }
+        if frame.isVisible && windowsByDisplayID.isEmpty {
+            reconcileScreens()
             return
         }
-
-        if windowsByDisplayID.isEmpty {
-            reconcileScreens()
-        }
-
-        for window in windowsByDisplayID.values {
-            window.apply(frame: frame)
-            if !window.isVisible {
-                window.orderFrontRegardless()
-            }
-        }
+        applyCurrentFrame()
     }
 
     /// Re-synchronizes overlay windows with `NSScreen.screens` (hot-plug, arrangement, resolution).
@@ -95,8 +81,24 @@ final class VignetteOverlayManager {
             windowsByDisplayID.removeValue(forKey: id)
         }
 
-        // Re-apply the latest render state across all active screens.
-        render(frame: lastFrame)
+        applyCurrentFrame()
+    }
+
+    private func applyCurrentFrame() {
+        if !lastFrame.isVisible {
+            for window in windowsByDisplayID.values where window.isVisible {
+                window.apply(frame: .hidden)
+                window.orderOut(nil)
+            }
+            return
+        }
+
+        for window in windowsByDisplayID.values {
+            window.apply(frame: lastFrame)
+            if !window.isVisible {
+                window.orderFrontRegardless()
+            }
+        }
     }
 
     private func tearDownAllWindows() {
