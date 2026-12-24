@@ -1,5 +1,4 @@
 {
-  "color-space-for-untagged-svg-colors" : "srgb",
   "fill-specializations" : [
     {
       "value" : {
@@ -24,7 +23,6 @@
         }
       ],
       "lighting" : "individual",
-      "name" : "Battery",
       "shadow" : {
         "kind" : "layer-color",
         "opacity" : 0.45
@@ -44,15 +42,14 @@
           "name" : "Sad Face"
         }
       ],
-      "name" : "Sad Face",
       "shadow" : {
         "kind" : "none",
-        "opacity" : 0
+        "opacity" : 0.5
       },
       "specular" : false,
       "translucency" : {
         "enabled" : false,
-        "value" : 0
+        "value" : 0.5
       }
     },
     {
@@ -64,15 +61,14 @@
           "name" : "Red Vignette"
         }
       ],
-      "name" : "Red Vignette",
       "shadow" : {
         "kind" : "none",
-        "opacity" : 0
+        "opacity" : 0.5
       },
       "specular" : false,
       "translucency" : {
         "enabled" : false,
-        "value" : 0
+        "value" : 0.5
       }
     }
   ],
