@@ -91,7 +91,7 @@ struct MenuBarPopoverView: View {
                 .foregroundStyle(.secondary)
 
             HStack(spacing: 6) {
-                Text("Trigger at or below")
+                Text("Trigger at %")
                     .font(.callout)
                 Spacer()
                 HStack(spacing: 5) {
@@ -121,7 +121,7 @@ struct MenuBarPopoverView: View {
             }
 
             HStack {
-                Text("Heartbeat pulse")
+                Text("Pulse overlay")
                     .font(.callout)
                 Spacer()
                 Toggle("", isOn: heartbeatBinding)
@@ -225,7 +225,7 @@ struct MenuBarPopoverView: View {
     }
 
     private var statusBadgeText: String {
-        controller.isDying ? "Dying" : "Dormant"
+        controller.isDying ? "Dying" : "Idle"
     }
 
     private var statusAccentColor: Color {
