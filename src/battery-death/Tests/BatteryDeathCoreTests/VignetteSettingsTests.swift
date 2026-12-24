@@ -1,33 +1,31 @@
 import Foundation
-import XCTest
+import Testing
 @testable import BatteryDeathCore
 
-final class VignetteSettingsTests: XCTestCase {
-    func testDefaultValues() {
+@Suite("VignetteSettings")
+struct VignetteSettingsTests {
+    @Test func defaultValues() {
         let settings = VignetteSettings.default
-        XCTAssertEqual(settings.thresholdPercentage, 10)
-        XCTAssertTrue(settings.heartbeatEnabled)
-        XCTAssertFalse(settings.launchAtLogin)
+        #expect(settings.thresholdPercentage == 10)
+        #expect(settings.heartbeatEnabled)
+        #expect(!settings.launchAtLogin)
     }
 
-    func testClampsOutOfRangeValues() {
+    @Test func clampsOutOfRangeValues() {
         var settings = VignetteSettings(thresholdPercentage: 0)
-        XCTAssertEqual(settings.thresholdPercentage, VignetteSettings.minThresholdPercentage)
+        #expect(settings.thresholdPercentage == VignetteSettings.minThresholdPercentage)
 
         settings.thresholdPercentage = 99
-        XCTAssertEqual(settings.thresholdPercentage, VignetteSettings.maxThresholdPercentage)
+        #expect(settings.thresholdPercentage == VignetteSettings.maxThresholdPercentage)
     }
 
-    func testUserDefaultsRoundTrip() {
+    @Test func userDefaultsRoundTrip() throws {
         let suiteName = "co.goodbyte.battery-death.tests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            XCTFail("Failed to create isolated UserDefaults suite")
-            return
-        }
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let store = UserDefaultsSettingsStore(defaults: defaults, key: "settings")
-        XCTAssertEqual(store.load(), .default)
+        #expect(store.load() == .default)
 
         let custom = VignetteSettings(
             thresholdPercentage: 15,
@@ -35,6 +33,6 @@ final class VignetteSettingsTests: XCTestCase {
             launchAtLogin: true
         )
         store.save(custom)
-        XCTAssertEqual(store.load(), custom)
+        #expect(store.load() == custom)
     }
 }

@@ -8,7 +8,7 @@ build:
 	swift build
 
 test:
-	swift test
+	swift test --disable-xctest
 
 run:
 	swift run BatteryDeath

@@ -1,8 +1,9 @@
-import XCTest
+import Testing
 @testable import BatteryDeathCore
 
-final class BatteryStatusTests: XCTestCase {
-    func testParsesInternalBatteryDischarging() {
+@Suite("BatteryStatus")
+struct BatteryStatusTests {
+    @Test func parsesInternalBatteryDischarging() {
         let records = [
             RawPowerSourceRecord(
                 type: "InternalBattery",
@@ -15,15 +16,15 @@ final class BatteryStatusTests: XCTestCase {
         ]
 
         let status = BatteryStatusParser.parse(records: records)
-        XCTAssertTrue(status.hasBattery)
-        XCTAssertEqual(status.percentage, 8)
-        XCTAssertFalse(status.isCharging)
-        XCTAssertFalse(status.isPluggedIn)
-        XCTAssertTrue(status.isDischargingOnBattery)
-        XCTAssertEqual(status.powerSource, .battery)
+        #expect(status.hasBattery)
+        #expect(status.percentage == 8)
+        #expect(!status.isCharging)
+        #expect(!status.isPluggedIn)
+        #expect(status.isDischargingOnBattery)
+        #expect(status.powerSource == .battery)
     }
 
-    func testIgnoresNonInternalAccessoryBatteries() {
+    @Test func ignoresNonInternalAccessoryBatteries() {
         let records = [
             RawPowerSourceRecord(
                 type: "Accessory",
@@ -44,11 +45,11 @@ final class BatteryStatusTests: XCTestCase {
         ]
 
         let status = BatteryStatusParser.parse(records: records)
-        XCTAssertEqual(status.percentage, 62)
-        XCTAssertTrue(status.hasBattery)
+        #expect(status.percentage == 62)
+        #expect(status.hasBattery)
     }
 
-    func testPluggedInNotChargingCountsAsPluggedIn() {
+    @Test func pluggedInNotChargingCountsAsPluggedIn() {
         // E.g. macOS Optimized Battery Charging or initial USB-C PD negotiation.
         let records = [
             RawPowerSourceRecord(
@@ -62,19 +63,19 @@ final class BatteryStatusTests: XCTestCase {
         ]
 
         let status = BatteryStatusParser.parse(records: records)
-        XCTAssertTrue(status.isPluggedIn)
-        XCTAssertFalse(status.isCharging)
-        XCTAssertFalse(status.isDischargingOnBattery)
+        #expect(status.isPluggedIn)
+        #expect(!status.isCharging)
+        #expect(!status.isDischargingOnBattery)
     }
 
-    func testEmptyRecordsReturnsUnavailableDesktopStatus() {
+    @Test func emptyRecordsReturnsUnavailableDesktopStatus() {
         let status = BatteryStatusParser.parse(records: [])
-        XCTAssertFalse(status.hasBattery)
-        XCTAssertTrue(status.isPluggedIn)
-        XCTAssertFalse(status.isDischargingOnBattery)
+        #expect(!status.hasBattery)
+        #expect(status.isPluggedIn)
+        #expect(!status.isDischargingOnBattery)
     }
 
-    func testScalesNon100MaxCapacitySafely() {
+    @Test func scalesNon100MaxCapacitySafely() {
         let records = [
             RawPowerSourceRecord(
                 type: "InternalBattery",
@@ -87,6 +88,6 @@ final class BatteryStatusTests: XCTestCase {
         ]
 
         let status = BatteryStatusParser.parse(records: records)
-        XCTAssertEqual(status.percentage, 8)
+        #expect(status.percentage == 8)
     }
 }

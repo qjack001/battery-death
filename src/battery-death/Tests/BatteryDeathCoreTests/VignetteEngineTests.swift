@@ -1,73 +1,74 @@
-import XCTest
+import Testing
 @testable import BatteryDeathCore
 
-final class VignetteEngineTests: XCTestCase {
-    func testSeverityIsZeroAboveThresholdAndMonotonicDownToOnePercent() {
-        XCTAssertEqual(VignetteMath.severity(forPercentage: 11, threshold: 10), 0.0, accuracy: 0.0001)
-        XCTAssertEqual(VignetteMath.severity(forPercentage: 50, threshold: 10), 0.0, accuracy: 0.0001)
+@Suite("VignetteEngine")
+struct VignetteEngineTests {
+    @Test func severityIsZeroAboveThresholdAndMonotonicDownToOnePercent() {
+        #expect(abs(VignetteMath.severity(forPercentage: 11, threshold: 10) - 0.0) < 0.0001)
+        #expect(abs(VignetteMath.severity(forPercentage: 50, threshold: 10) - 0.0) < 0.0001)
 
         let atThreshold = VignetteMath.severity(forPercentage: 10, threshold: 10)
-        XCTAssertEqual(atThreshold, VignetteMath.initialSeverityAtThreshold, accuracy: 0.0001)
+        #expect(abs(atThreshold - VignetteMath.initialSeverityAtThreshold) < 0.0001)
 
         var previous = atThreshold
         for pct in stride(from: 9, through: 1, by: -1) {
             let current = VignetteMath.severity(forPercentage: pct, threshold: 10)
-            XCTAssertGreaterThan(current, previous, "Severity should strictly increase at \(pct)%")
+            #expect(current > previous, "Severity should strictly increase at \(pct)%")
             previous = current
         }
 
-        XCTAssertEqual(VignetteMath.severity(forPercentage: 1, threshold: 10), 1.0, accuracy: 0.0001)
-        XCTAssertEqual(VignetteMath.severity(forPercentage: 0, threshold: 10), 1.0, accuracy: 0.0001)
+        #expect(abs(VignetteMath.severity(forPercentage: 1, threshold: 10) - 1.0) < 0.0001)
+        #expect(abs(VignetteMath.severity(forPercentage: 0, threshold: 10) - 1.0) < 0.0001)
     }
 
-    func testPulseBPMRampsFrom20To60() {
+    @Test func pulseBPMRampsFrom20To60() {
         let slowest = VignetteMath.heartbeatBPM(forSeverity: VignetteMath.initialSeverityAtThreshold)
         let mid = VignetteMath.heartbeatBPM(forSeverity: 0.59)
         let fastest = VignetteMath.heartbeatBPM(forSeverity: 1.0)
 
-        XCTAssertEqual(slowest, 20.0, accuracy: 0.0001)
-        XCTAssertGreaterThan(mid, slowest)
-        XCTAssertLessThan(mid, fastest)
-        XCTAssertEqual(fastest, 60.0, accuracy: 0.0001)
+        #expect(abs(slowest - 20.0) < 0.0001)
+        #expect(mid > slowest)
+        #expect(mid < fastest)
+        #expect(abs(fastest - 60.0) < 0.0001)
     }
 
-    func testHeartbeatWaveformHasDoublePeakAndQuietRest() {
+    @Test func heartbeatWaveformHasDoublePeakAndQuietRest() {
         let lubPeak = VignetteMath.heartbeatWaveform(phase: 0.15)
         let valley = VignetteMath.heartbeatWaveform(phase: 0.24)
         let dubPeak = VignetteMath.heartbeatWaveform(phase: 0.33)
         let rest = VignetteMath.heartbeatWaveform(phase: 0.78)
 
-        XCTAssertGreaterThan(lubPeak, 0.9)
-        XCTAssertGreaterThan(dubPeak, 0.5)
-        XCTAssertLessThan(valley, dubPeak)
-        XCTAssertLessThan(rest, 0.02)
+        #expect(lubPeak > 0.9)
+        #expect(dubPeak > 0.5)
+        #expect(valley < dubPeak)
+        #expect(rest < 0.02)
     }
 
-    func testFixedMaxIntensityIs90Percent() {
-        XCTAssertEqual(VignetteEngine.maxIntensity, 0.90, accuracy: 0.0001)
+    @Test func fixedMaxIntensityIs90Percent() {
+        #expect(abs(VignetteEngine.maxIntensity - 0.90) < 0.0001)
         var settings = VignetteSettings.default
         settings.heartbeatEnabled = false
         let critical = BatteryStatus(percentage: 1, isCharging: false, isPluggedIn: false, powerSource: .battery)
         let engine = VignetteEngine(batteryStatus: critical, settings: settings)
 
-        XCTAssertEqual(engine.currentFrame.redIntensity, 0.90, accuracy: 0.0001)
+        #expect(abs(engine.currentFrame.redIntensity - 0.90) < 0.0001)
     }
 
-    func testDormantWhenAboveThresholdRequiresNoAnimationTicks() {
+    @Test func dormantWhenAboveThresholdRequiresNoAnimationTicks() {
         let status = BatteryStatus(percentage: 42, isCharging: false, isPluggedIn: false, powerSource: .battery)
         let engine = VignetteEngine(batteryStatus: status, settings: .default)
 
-        XCTAssertFalse(engine.currentFrame.isVisible)
-        XCTAssertEqual(engine.currentFrame.mode, .dormant)
-        XCTAssertFalse(engine.needsAnimationTick)
+        #expect(!engine.currentFrame.isVisible)
+        #expect(engine.currentFrame.mode == .dormant)
+        #expect(!engine.needsAnimationTick)
     }
 
-    func testDyingActivatesAndIntensifiesAsBatteryDrops() {
+    @Test func dyingActivatesAndIntensifiesAsBatteryDrops() {
         let start = BatteryStatus(percentage: 10, isCharging: false, isPluggedIn: false, powerSource: .battery)
         let engine = VignetteEngine(batteryStatus: start, settings: .default)
 
-        XCTAssertTrue(engine.currentFrame.isVisible)
-        XCTAssertTrue(engine.needsAnimationTick)
+        #expect(engine.currentFrame.isVisible)
+        #expect(engine.needsAnimationTick)
         let atTen = engine.currentFrame.redIntensity
 
         engine.updateBatteryStatus(
@@ -78,14 +79,14 @@ final class VignetteEngineTests: XCTestCase {
             engine.tick(dt: 1.0 / 30.0)
         }
 
-        XCTAssertGreaterThan(engine.currentFrame.redIntensity, atTen)
-        XCTAssertEqual(engine.currentFrame.mode, .dying)
+        #expect(engine.currentFrame.redIntensity > atTen)
+        #expect(engine.currentFrame.mode == .dying)
     }
 
-    func testPluggingInTriggersHealGlowThenSettlesHidden() {
+    @Test func pluggingInTriggersHealGlowThenSettlesHidden() {
         let low = BatteryStatus(percentage: 4, isCharging: false, isPluggedIn: false, powerSource: .battery)
         let engine = VignetteEngine(batteryStatus: low, settings: .default)
-        XCTAssertTrue(engine.currentFrame.isVisible)
+        #expect(engine.currentFrame.isVisible)
 
         let plugged = BatteryStatus(percentage: 4, isCharging: true, isPluggedIn: true, powerSource: .acPower)
         engine.updateBatteryStatus(plugged)
@@ -98,13 +99,13 @@ final class VignetteEngineTests: XCTestCase {
             }
         }
 
-        XCTAssertTrue(sawGreenHealGlow, "Expected soft green heal glow when plugging in")
-        XCTAssertFalse(engine.currentFrame.isVisible)
-        XCTAssertEqual(engine.currentFrame.mode, .dormant)
-        XCTAssertFalse(engine.needsAnimationTick)
+        #expect(sawGreenHealGlow, "Expected soft green heal glow when plugging in")
+        #expect(!engine.currentFrame.isVisible)
+        #expect(engine.currentFrame.mode == .dormant)
+        #expect(!engine.needsAnimationTick)
     }
 
-    func testGradientStopsAreOrderedWithClearCenter() {
+    @Test func gradientStopsAreOrderedWithClearCenter() throws {
         let frame = VignetteRenderFrame(
             redIntensity: 0.75,
             redSpread: 0.65,
@@ -114,20 +115,24 @@ final class VignetteEngineTests: XCTestCase {
         )
 
         let redStops = frame.redGradientStops()
-        XCTAssertGreaterThanOrEqual(redStops.count, 5)
-        XCTAssertEqual(redStops.first?.location ?? -1, 0.0, accuracy: 0.0001)
-        XCTAssertEqual(redStops.first?.alpha ?? -1, 0.0, accuracy: 0.0001)
-        XCTAssertEqual(redStops.last?.location ?? -1, 1.0, accuracy: 0.0001)
-        XCTAssertEqual(redStops.last?.alpha ?? -1, 0.75, accuracy: 0.0001)
+        #expect(redStops.count >= 5)
+        let firstRed = try #require(redStops.first)
+        let lastRed = try #require(redStops.last)
+        #expect(abs(firstRed.location - 0.0) < 0.0001)
+        #expect(abs(firstRed.alpha - 0.0) < 0.0001)
+        #expect(abs(lastRed.location - 1.0) < 0.0001)
+        #expect(abs(lastRed.alpha - 0.75) < 0.0001)
 
         for i in 1..<redStops.count {
-            XCTAssertGreaterThanOrEqual(redStops[i].location, redStops[i - 1].location)
-            XCTAssertGreaterThanOrEqual(redStops[i].alpha, redStops[i - 1].alpha)
+            #expect(redStops[i].location >= redStops[i - 1].location)
+            #expect(redStops[i].alpha >= redStops[i - 1].alpha)
         }
 
         let healStops = frame.healGradientStops()
-        XCTAssertGreaterThanOrEqual(healStops.count, 4)
-        XCTAssertEqual(healStops.first?.alpha ?? -1, 0.0, accuracy: 0.0001)
-        XCTAssertEqual(healStops.last?.alpha ?? -1, 0.35, accuracy: 0.0001)
+        #expect(healStops.count >= 4)
+        let firstHeal = try #require(healStops.first)
+        let lastHeal = try #require(healStops.last)
+        #expect(abs(firstHeal.alpha - 0.0) < 0.0001)
+        #expect(abs(lastHeal.alpha - 0.35) < 0.0001)
     }
 }

@@ -16,7 +16,7 @@ As your MacBook drains below your configured threshold (10% by default), the cri
 ## Requirements
 
 - macOS 13.0 (Ventura) or newer
-- Xcode Command Line Tools (`xcode-select --install`) with Swift 5.9+ (full Xcode required for `swift test`)
+- Xcode Command Line Tools (`xcode-select --install`) with Swift 6.0+
 
 ## Build & Install
 
