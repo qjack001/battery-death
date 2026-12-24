@@ -1,0 +1,32 @@
+# Battery Death
+
+I have a tendency to dismiss the low battery notification and then neglect to plug
+my computer in. This is made worse by the really good battery life that lets me
+continue ignoring it for up to an hour(!!) before it inevitably shuts down and I
+scramble to find my charger.
+
+*Battery Death* is an unobtrusive menubar app that then becomes very intrusive once
+you're low on battery. It adds a video-game-esque red vignette around the screen,
+increasing in intensity as your computer dies. Just plug it in already!
+
+![Screenshot of the app in use; a red vignette envelops the screen.](./Resources/Screenshot.png)
+
+
+## Local development
+
+Requires:
+- macOS 13.0 (Ventura) or newer
+- Xcode Command Line Tools (`xcode-select --install`) with Swift 6.0+
+
+```sh
+make test # run unit tests
+make app  # build
+```
+
+To build and install, run:
+
+```sh
+make install
+```
+
+And then find the app in your Applications folder and open it.
