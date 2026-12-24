@@ -2,7 +2,7 @@ APP_NAME := Battery Death
 DIST_APP := dist/$(APP_NAME).app
 INSTALL_DIR := /Applications
 
-.PHONY: build test run app install clean
+.PHONY: build test run app dmg install clean
 
 build:
 	swift build
@@ -15,6 +15,9 @@ run:
 
 app:
 	./scripts/bundle.sh
+
+dmg: app
+	./scripts/package-dmg.sh
 
 install: app
 	rm -rf "$(INSTALL_DIR)/$(APP_NAME).app"

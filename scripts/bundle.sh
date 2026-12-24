@@ -12,10 +12,15 @@ RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 
 cd "${ROOT_DIR}"
 
-echo "==> Building release binary (${EXECUTABLE_NAME})..."
-swift build -c release
+BUILD_ARGS=(-c release)
+if [[ -n "${ARCH:-}" ]]; then
+    BUILD_ARGS+=(--arch "${ARCH}")
+fi
 
-BIN_DIR="$(swift build -c release --show-bin-path)"
+echo "==> Building release binary (${EXECUTABLE_NAME}${ARCH:+, arch=${ARCH}})..."
+swift build "${BUILD_ARGS[@]}"
+
+BIN_DIR="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)"
 BIN_PATH="${BIN_DIR}/${EXECUTABLE_NAME}"
 
 if [[ ! -f "${BIN_PATH}" ]]; then
@@ -30,6 +35,16 @@ mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 cp "${BIN_PATH}" "${MACOS_DIR}/${EXECUTABLE_NAME}"
 chmod +x "${MACOS_DIR}/${EXECUTABLE_NAME}"
 cp "${ROOT_DIR}/Resources/Info.plist" "${CONTENTS_DIR}/Info.plist"
+
+PLIST_PATH="${CONTENTS_DIR}/Info.plist"
+if [[ -n "${VERSION:-}" ]]; then
+    echo "==> Setting CFBundleShortVersionString to ${VERSION}..."
+    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION}" "${PLIST_PATH}"
+fi
+if [[ -n "${BUILD_NUMBER:-}" ]]; then
+    echo "==> Setting CFBundleVersion to ${BUILD_NUMBER}..."
+    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_NUMBER}" "${PLIST_PATH}"
+fi
 
 ICON_PNG="${ROOT_DIR}/Resources/AppIcon.png"
 if [[ -f "${ICON_PNG}" ]] && command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
