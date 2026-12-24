@@ -6,10 +6,8 @@ public enum VignetteMode: Equatable, Sendable {
     case dormant
     /// Battery is low and unplugged; overlay cannot be dismissed until plugged in.
     case dying(percentage: Int, severity: Double)
-    /// Charger was just connected (or simulated in preview); fading out / healing.
+    /// Charger was just connected; fading out / healing.
     case healing(progress: Double)
-    /// Live preview driven from the menu bar popover slider.
-    case preview(percentage: Int, severity: Double)
 }
 
 /// An RGBA color stop in sRGB space for a radial vignette gradient.
@@ -40,9 +38,9 @@ public struct VignetteRenderFrame: Equatable, Sendable {
     public let healIntensity: Double
     /// How far inward the heal glow reaches (`0.0...1.0`).
     public let healSpread: Double
-    /// Current heartbeat waveform value (`0.0...1.0`), useful for UI indicators.
+    /// Current pulse waveform value (`0.0...1.0`).
     public let pulseLevel: Double
-    /// Current effective heartbeat rate in BPM (0 when inactive or heartbeat disabled).
+    /// Current effective pulse rate in BPM (0 when inactive or pulse disabled).
     public let heartbeatBPM: Double
     /// Current state machine mode.
     public let mode: VignetteMode
@@ -123,11 +121,17 @@ public struct VignetteRenderFrame: Equatable, Sendable {
     }
 }
 
-/// Pure mathematical functions driving severity scaling and heartbeat dynamics.
+/// Pure mathematical functions driving severity scaling and pulse dynamics.
 public enum VignetteMath {
     /// Minimum initial severity when battery first reaches the configured threshold so the
     /// vignette is immediately noticeable rather than invisible at `percentage == threshold`.
     public static let initialSeverityAtThreshold = 0.18
+
+    /// Slowest breath-like pulse tempo (at the configured threshold).
+    public static let minPulseBPM = 20.0
+
+    /// Fastest pulse tempo (at critical 1% battery).
+    public static let maxPulseBPM = 60.0
 
     /// Maps a battery percentage (`0...100`) and threshold (`2...50`) to a normalized severity
     /// in `0.0...1.0`.
@@ -155,27 +159,32 @@ public enum VignetteMath {
         )
     }
 
-    /// Computes heartbeat tempo (beats per minute) for a given severity (`0.0...1.0`).
+    /// Computes pulse tempo (beats per minute) for a given severity (`0.0...1.0`).
     ///
-    /// Ranges from ~52 BPM at mild severity to ~118 BPM at critical 1% battery.
+    /// Starts at a calm breath-like 20 BPM at threshold severity (`0.18`) and ramps
+    /// smoothly up to 60 BPM at critical 1% battery (`1.0`).
     public static func heartbeatBPM(forSeverity severity: Double) -> Double {
-        let s = clamp(severity, min: 0.0, max: 1.0)
-        return 48.0 + 70.0 * pow(s, 1.15)
+        let normalized = clamp(
+            (severity - initialSeverityAtThreshold) / (1.0 - initialSeverityAtThreshold),
+            min: 0.0,
+            max: 1.0
+        )
+        return minPulseBPM + (maxPulseBPM - minPulseBPM) * pow(normalized, 1.15)
     }
 
-    /// Evaluates a realistic double-peak ("lub-dub") heartbeat waveform for a normalized
+    /// Evaluates a smooth double-peak ("lub-dub") pulse waveform for a normalized
     /// cycle phase in `[0, 1)`.
     ///
     /// Returns a value in `0.0...1.0`.
     public static func heartbeatWaveform(phase: Double) -> Double {
         let p = phase - floor(phase)
-        let lub = gaussian(x: p, center: 0.12, sigma: 0.042)
-        let dub = 0.62 * gaussian(x: p, center: 0.27, sigma: 0.052)
+        let lub = gaussian(x: p, center: 0.15, sigma: 0.052)
+        let dub = 0.62 * gaussian(x: p, center: 0.33, sigma: 0.062)
         return clamp(lub + dub, min: 0.0, max: 1.0)
     }
 
     /// Evaluates a smooth heal glow envelope over normalized healing progress `0.0...1.0`.
-    /// Rises swiftly over the first 28% and gently dissolves to 0.0 by 1.0.
+    /// Rises swiftly over the first 26% and gently dissolves to 0.0 by 1.0.
     public static func healGlowEnvelope(progress: Double) -> Double {
         let t = clamp(progress, min: 0.0, max: 1.0)
         let peakAt = 0.26
@@ -199,9 +208,11 @@ public enum VignetteMath {
     }
 }
 
-/// Stateful controller that turns battery status, settings, preview overrides, and frame
-/// timestamps into smooth `VignetteRenderFrame` outputs.
+/// Stateful controller that turns battery status, settings, and frame timestamps
+/// into smooth `VignetteRenderFrame` outputs.
 public final class VignetteEngine {
+    /// Fixed peak vignette intensity reached at 1% battery.
+    public static let maxIntensity: Double = 0.90
     /// Duration of the plug-in fade when the green heal glow is enabled.
     public static let healGlowDuration: TimeInterval = 1.65
     /// Duration of the plug-in fade when the green heal glow is disabled.
@@ -209,7 +220,6 @@ public final class VignetteEngine {
 
     public private(set) var batteryStatus: BatteryStatus
     public private(set) var settings: VignetteSettings
-    public private(set) var previewPercentage: Int?
     public private(set) var currentFrame: VignetteRenderFrame = .hidden
 
     private var smoothedSeverity: Double = 0.0
@@ -222,7 +232,6 @@ public final class VignetteEngine {
     private var healingStartRedIntensity: Double = 0.0
     private var healingStartRedSpread: Double = 0.0
     private var healingUseGreenGlow: Bool = true
-    private var healingStartedFromPreview: Bool = false
 
     public init(
         batteryStatus: BatteryStatus = .unavailable,
@@ -241,7 +250,7 @@ public final class VignetteEngine {
         if isHealing {
             return true
         }
-        let target = computeActiveTargetSeverity()
+        let target = computeLiveTargetSeverity()
         if abs(target - smoothedSeverity) > 0.001 {
             return true
         }
@@ -258,16 +267,13 @@ public final class VignetteEngine {
         let wasPluggedIn = batteryStatus.isPluggedIn
         batteryStatus = newStatus
 
-        // If preview is not overriding the screen, check for a real unplugged -> plugged-in transition.
-        if previewPercentage == nil {
-            let becamePluggedIn = !wasPluggedIn && newStatus.isPluggedIn
-            let wasShowingRed = previousLiveSeverity > 0.002 || currentFrame.redIntensity > 0.002
-            if becamePluggedIn && wasShowingRed {
-                beginHealing(fromPreview: false)
-            } else if newStatus.isDischargingOnBattery && computeLiveTargetSeverity() > 0 {
-                // Unplugged again while still low: cancel any heal glow and resume dying immediately.
-                cancelHealing()
-            }
+        let becamePluggedIn = !wasPluggedIn && newStatus.isPluggedIn
+        let wasShowingRed = previousLiveSeverity > 0.002 || currentFrame.redIntensity > 0.002
+        if becamePluggedIn && wasShowingRed {
+            beginHealing()
+        } else if newStatus.isDischargingOnBattery && computeLiveTargetSeverity() > 0 {
+            // Unplugged again while still low: cancel any heal glow and resume dying immediately.
+            cancelHealing()
         }
 
         currentFrame = evaluateFrame(dt: 0)
@@ -278,38 +284,6 @@ public final class VignetteEngine {
     @discardableResult
     public func updateSettings(_ newSettings: VignetteSettings) -> VignetteRenderFrame {
         settings = newSettings
-        currentFrame = evaluateFrame(dt: 0)
-        return currentFrame
-    }
-
-    /// Starts or updates live preview at a simulated battery percentage (`1...100`).
-    /// Does not modify real battery status; calling `endPreview()` always restores live state.
-    @discardableResult
-    public func setPreview(percentage: Int?) -> VignetteRenderFrame {
-        if let percentage {
-            cancelHealing()
-            previewPercentage = min(100, max(1, percentage))
-        } else {
-            previewPercentage = nil
-        }
-        currentFrame = evaluateFrame(dt: 0)
-        return currentFrame
-    }
-
-    /// Ends preview mode and restores the real battery state immediately.
-    @discardableResult
-    public func endPreview() -> VignetteRenderFrame {
-        setPreview(percentage: nil)
-    }
-
-    /// Simulates plugging in the charger during preview so the user can test the fade-out / heal glow.
-    @discardableResult
-    public func simulatePlugInFromPreview() -> VignetteRenderFrame {
-        guard previewPercentage != nil || currentFrame.redIntensity > 0.002 else {
-            return currentFrame
-        }
-        previewPercentage = nil
-        beginHealing(fromPreview: true)
         currentFrame = evaluateFrame(dt: 0)
         return currentFrame
     }
@@ -332,18 +306,8 @@ public final class VignetteEngine {
         )
     }
 
-    private func computeActiveTargetSeverity() -> Double {
-        if let preview = previewPercentage {
-            return VignetteMath.severity(
-                forPercentage: preview,
-                threshold: settings.thresholdPercentage
-            )
-        }
-        return computeLiveTargetSeverity()
-    }
-
-    private func beginHealing(fromPreview: Bool) {
-        let startingRed = max(currentFrame.redIntensity, smoothedSeverity * settings.maxIntensity)
+    private func beginHealing() {
+        let startingRed = max(currentFrame.redIntensity, smoothedSeverity * Self.maxIntensity)
         guard startingRed > 0.002 else { return }
 
         isHealing = true
@@ -352,14 +316,12 @@ public final class VignetteEngine {
         healingDuration = settings.healGlowEnabled ? Self.healGlowDuration : Self.plainFadeDuration
         healingStartRedIntensity = startingRed
         healingStartRedSpread = max(currentFrame.redSpread, 0.25)
-        healingStartedFromPreview = fromPreview
         smoothedSeverity = 0.0
     }
 
     private func cancelHealing() {
         isHealing = false
         healingElapsed = 0.0
-        healingStartedFromPreview = false
     }
 
     private func evaluateFrame(dt: TimeInterval) -> VignetteRenderFrame {
@@ -390,13 +352,7 @@ public final class VignetteEngine {
             }
 
             if progress >= 1.0 {
-                let wasPreviewHeal = healingStartedFromPreview
                 cancelHealing()
-                // If real battery is actually low and unplugged after a preview heal test,
-                // smoothly transition back into real dying mode on subsequent frames.
-                if wasPreviewHeal && computeLiveTargetSeverity() > 0 {
-                    return evaluateActiveDyingOrDormant(dt: 0)
-                }
                 return .hidden
             }
 
@@ -411,25 +367,20 @@ public final class VignetteEngine {
             )
         }
 
-        // 2. Active dying, preview, or dormant
+        // 2. Active dying or dormant
         return evaluateActiveDyingOrDormant(dt: dt)
     }
 
     private func evaluateActiveDyingOrDormant(dt: TimeInterval) -> VignetteRenderFrame {
-        let targetSeverity = computeActiveTargetSeverity()
+        let targetSeverity = computeLiveTargetSeverity()
 
-        // Smooth transitions between severity levels (fast enough for responsive preview
-        // dragging, smooth enough for gradual battery drain).
         if dt > 0 {
-            let smoothingRate = previewPercentage != nil ? 16.0 : 4.5
+            let smoothingRate = 4.5
             let alpha = 1.0 - exp(-smoothingRate * dt)
             smoothedSeverity += (targetSeverity - smoothedSeverity) * alpha
             if abs(targetSeverity - smoothedSeverity) < 0.0005 {
                 smoothedSeverity = targetSeverity
             }
-        } else if previewPercentage != nil {
-            // Snap immediately on direct preview slider updates when dt == 0.
-            smoothedSeverity = targetSeverity
         }
 
         guard smoothedSeverity > 0.002 else {
@@ -452,23 +403,15 @@ public final class VignetteEngine {
             pulseLevel = 0.0
         }
 
-        // Base opacity scales cleanly with severity and user's maxIntensity ceiling.
-        // Heartbeat adds an organic boost that gets more dramatic near 1–2%.
-        let baseIntensity = (0.24 + 0.76 * smoothedSeverity) * settings.maxIntensity
-        let pulseAmplitude = (0.08 + 0.20 * smoothedSeverity) * settings.maxIntensity
+        // Base opacity scales cleanly with severity up to fixed 90% max intensity.
+        let baseIntensity = (0.24 + 0.76 * smoothedSeverity) * Self.maxIntensity
+        let pulseAmplitude = (0.08 + 0.20 * smoothedSeverity) * Self.maxIntensity
         let redIntensity = clamp(baseIntensity + pulseAmplitude * pulseLevel, min: 0.0, max: 1.0)
 
         // Spread pulls the vignette inward as battery drops, breathing slightly with each beat.
         let baseSpread = 0.16 + 0.74 * smoothedSeverity
         let pulseSpreadBoost = (0.04 + 0.10 * smoothedSeverity) * pulseLevel
         let redSpread = clamp(baseSpread + pulseSpreadBoost, min: 0.0, max: 1.0)
-
-        let mode: VignetteMode
-        if let preview = previewPercentage {
-            mode = .preview(percentage: preview, severity: smoothedSeverity)
-        } else {
-            mode = .dying(percentage: batteryStatus.percentage, severity: smoothedSeverity)
-        }
 
         return VignetteRenderFrame(
             redIntensity: redIntensity,
@@ -477,7 +420,7 @@ public final class VignetteEngine {
             healSpread: 0.0,
             pulseLevel: pulseLevel,
             heartbeatBPM: bpm,
-            mode: mode
+            mode: .dying(percentage: batteryStatus.percentage, severity: smoothedSeverity)
         )
     }
 }

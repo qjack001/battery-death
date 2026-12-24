@@ -20,24 +20,37 @@ final class VignetteEngineTests: XCTestCase {
         XCTAssertEqual(VignetteMath.severity(forPercentage: 0, threshold: 10), 1.0, accuracy: 0.0001)
     }
 
-    func testHeartbeatBPMIncreasesWithSeverity() {
-        let mild = VignetteMath.heartbeatBPM(forSeverity: 0.18)
-        let critical = VignetteMath.heartbeatBPM(forSeverity: 1.0)
-        XCTAssertGreaterThan(mild, 45.0)
-        XCTAssertGreaterThan(critical, 110.0)
-        XCTAssertGreaterThan(critical, mild + 45.0)
+    func testPulseBPMRampsFrom20To60() {
+        let slowest = VignetteMath.heartbeatBPM(forSeverity: VignetteMath.initialSeverityAtThreshold)
+        let mid = VignetteMath.heartbeatBPM(forSeverity: 0.59)
+        let fastest = VignetteMath.heartbeatBPM(forSeverity: 1.0)
+
+        XCTAssertEqual(slowest, 20.0, accuracy: 0.0001)
+        XCTAssertGreaterThan(mid, slowest)
+        XCTAssertLessThan(mid, fastest)
+        XCTAssertEqual(fastest, 60.0, accuracy: 0.0001)
     }
 
     func testHeartbeatWaveformHasDoublePeakAndQuietRest() {
-        let lubPeak = VignetteMath.heartbeatWaveform(phase: 0.12)
-        let valley = VignetteMath.heartbeatWaveform(phase: 0.20)
-        let dubPeak = VignetteMath.heartbeatWaveform(phase: 0.27)
-        let rest = VignetteMath.heartbeatWaveform(phase: 0.75)
+        let lubPeak = VignetteMath.heartbeatWaveform(phase: 0.15)
+        let valley = VignetteMath.heartbeatWaveform(phase: 0.24)
+        let dubPeak = VignetteMath.heartbeatWaveform(phase: 0.33)
+        let rest = VignetteMath.heartbeatWaveform(phase: 0.78)
 
         XCTAssertGreaterThan(lubPeak, 0.9)
         XCTAssertGreaterThan(dubPeak, 0.5)
         XCTAssertLessThan(valley, dubPeak)
         XCTAssertLessThan(rest, 0.02)
+    }
+
+    func testFixedMaxIntensityIs90Percent() {
+        XCTAssertEqual(VignetteEngine.maxIntensity, 0.90, accuracy: 0.0001)
+        var settings = VignetteSettings.default
+        settings.heartbeatEnabled = false
+        let critical = BatteryStatus(percentage: 1, isCharging: false, isPluggedIn: false, powerSource: .battery)
+        let engine = VignetteEngine(batteryStatus: critical, settings: settings)
+
+        XCTAssertEqual(engine.currentFrame.redIntensity, 0.90, accuracy: 0.0001)
     }
 
     func testDormantWhenAboveThresholdRequiresNoAnimationTicks() {
@@ -113,30 +126,6 @@ final class VignetteEngineTests: XCTestCase {
 
         XCTAssertEqual(maxGreen, 0.0, accuracy: 0.0001)
         XCTAssertFalse(engine.currentFrame.isVisible)
-    }
-
-    func testEndingPreviewRestoresRealLowBatteryVignette() {
-        let low = BatteryStatus(percentage: 6, isCharging: false, isPluggedIn: false, powerSource: .battery)
-        let engine = VignetteEngine(batteryStatus: low, settings: .default)
-
-        engine.setPreview(percentage: 1)
-        if case .preview(let pct, _) = engine.currentFrame.mode {
-            XCTAssertEqual(pct, 1)
-        } else {
-            XCTFail("Expected preview mode")
-        }
-
-        engine.endPreview()
-        for _ in 0..<60 {
-            engine.tick(dt: 1.0 / 30.0)
-        }
-
-        XCTAssertTrue(engine.currentFrame.isVisible)
-        if case .dying(let pct, _) = engine.currentFrame.mode {
-            XCTAssertEqual(pct, 6)
-        } else {
-            XCTFail("Real low-battery dying mode should resume after ending preview")
-        }
     }
 
     func testGradientStopsAreOrderedWithClearCenter() {

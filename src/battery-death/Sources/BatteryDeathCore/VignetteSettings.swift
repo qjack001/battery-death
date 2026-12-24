@@ -4,8 +4,6 @@ import Foundation
 public struct VignetteSettings: Equatable, Codable, Sendable {
     public static let minThresholdPercentage = 2
     public static let maxThresholdPercentage = 50
-    public static let minMaxIntensity = 0.25
-    public static let maxMaxIntensity = 1.0
 
     /// Battery percentage at or below which the red vignette activates when unplugged.
     public var thresholdPercentage: Int {
@@ -14,14 +12,7 @@ public struct VignetteSettings: Equatable, Codable, Sendable {
         }
     }
 
-    /// Peak intensity multiplier reached at 1% battery (`0.25...1.0`).
-    public var maxIntensity: Double {
-        didSet {
-            maxIntensity = Self.clampIntensity(maxIntensity)
-        }
-    }
-
-    /// Enables the lub-dub heartbeat pulse that accelerates as battery approaches 1%.
+    /// Enables the slow pulsing modulation that speeds up as battery approaches 1%.
     public var heartbeatEnabled: Bool
 
     /// Enables a brief soft green "healed" glow before fading out when power is connected.
@@ -32,13 +23,11 @@ public struct VignetteSettings: Equatable, Codable, Sendable {
 
     public init(
         thresholdPercentage: Int = 10,
-        maxIntensity: Double = 0.85,
         heartbeatEnabled: Bool = true,
         healGlowEnabled: Bool = true,
         launchAtLogin: Bool = false
     ) {
         self.thresholdPercentage = Self.clampThreshold(thresholdPercentage)
-        self.maxIntensity = Self.clampIntensity(maxIntensity)
         self.heartbeatEnabled = heartbeatEnabled
         self.healGlowEnabled = healGlowEnabled
         self.launchAtLogin = launchAtLogin
@@ -48,11 +37,6 @@ public struct VignetteSettings: Equatable, Codable, Sendable {
 
     public static func clampThreshold(_ value: Int) -> Int {
         min(maxThresholdPercentage, max(minThresholdPercentage, value))
-    }
-
-    public static func clampIntensity(_ value: Double) -> Double {
-        guard value.isFinite else { return 0.85 }
-        return min(maxMaxIntensity, max(minMaxIntensity, value))
     }
 }
 
@@ -82,7 +66,6 @@ public final class UserDefaultsSettingsStore: SettingsStoring {
         }
         return VignetteSettings(
             thresholdPercentage: decoded.thresholdPercentage,
-            maxIntensity: decoded.maxIntensity,
             heartbeatEnabled: decoded.heartbeatEnabled,
             healGlowEnabled: decoded.healGlowEnabled,
             launchAtLogin: decoded.launchAtLogin

@@ -4,14 +4,17 @@ import SwiftUI
 
 struct MenuBarPopoverView: View {
     @ObservedObject var controller: AppController
+    @State private var thresholdText: String
+
+    @MainActor
+    init(controller: AppController) {
+        _controller = ObservedObject(wrappedValue: controller)
+        _thresholdText = State(initialValue: "\(controller.settings.thresholdPercentage)")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             headerSection
-
-            Divider()
-
-            previewSection
 
             Divider()
 
@@ -22,7 +25,13 @@ struct MenuBarPopoverView: View {
             footerSection
         }
         .padding(16)
-        .frame(width: 312)
+        .frame(width: 296)
+        .onAppear {
+            thresholdText = "\(controller.settings.thresholdPercentage)"
+        }
+        .onDisappear {
+            commitThresholdText()
+        }
     }
 
     // MARK: - Header
@@ -55,128 +64,40 @@ struct MenuBarPopoverView: View {
     }
 
     private var statusPill: some View {
-        HStack(spacing: 5) {
-            Circle()
-                .fill(statusAccentColor)
-                .frame(width: 7, height: 7)
-                .scaleEffect(1.0 + 0.35 * controller.currentPulseLevel)
-
-            Text(statusBadgeText)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(statusAccentColor)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(statusAccentColor.opacity(0.14), in: Capsule())
-    }
-
-    // MARK: - Live Preview
-
-    private var previewSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("Live Preview", systemImage: "eye")
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                Toggle("", isOn: previewToggleBinding)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("Simulated Battery")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\(Int(controller.previewPercentage.rounded()))%")
-                        .font(.caption.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(controller.isPreviewActive ? .red : .secondary)
-                }
-
-                Slider(
-                    value: previewSliderBinding,
-                    in: 1...Double(max(2, controller.settings.thresholdPercentage)),
-                    step: 1
-                )
-                .tint(.red)
-
-                HStack {
-                    Text("1% (Critical)")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    if controller.isPreviewActive && controller.currentBPM > 0 {
-                        Text("\(Int(controller.currentBPM.rounded())) BPM")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.red)
-                        Spacer()
-                    }
-                    Text("\(controller.settings.thresholdPercentage)% (Start)")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            if controller.isPreviewActive {
-                HStack(spacing: 8) {
-                    Button {
-                        controller.simulatePlugIn()
-                    } label: {
-                        Label("Simulate Plug-In", systemImage: "bolt.fill")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.green)
-                    .controlSize(.small)
-
-                    Button("Stop") {
-                        controller.endPreview()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-            }
-        }
+        Text(statusBadgeText)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(statusAccentColor)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(statusAccentColor.opacity(0.14), in: Capsule())
     }
 
     // MARK: - Settings
 
     private var settingsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Settings")
-                .font(.subheadline.weight(.semibold))
-
-            HStack {
+            HStack(spacing: 6) {
                 Text("Trigger at or below")
                     .font(.callout)
                 Spacer()
+                TextField("", text: thresholdTextBinding)
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .font(.callout.monospacedDigit())
+                    .frame(width: 44)
+                    .onSubmit {
+                        commitThresholdText()
+                    }
+                Text("%")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
                 Stepper(
-                    value: thresholdBinding,
+                    "",
+                    value: thresholdStepperBinding,
                     in: VignetteSettings.minThresholdPercentage...VignetteSettings.maxThresholdPercentage
-                ) {
-                    Text("\(controller.settings.thresholdPercentage)%")
-                        .font(.callout.monospacedDigit().weight(.medium))
-                        .frame(minWidth: 36, alignment: .trailing)
-                }
-                .controlSize(.small)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("Max Intensity (at 1%)")
-                        .font(.callout)
-                    Spacer()
-                    Text("\(Int((controller.settings.maxIntensity * 100).rounded()))%")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-                Slider(
-                    value: maxIntensityBinding,
-                    in: VignetteSettings.minMaxIntensity...VignetteSettings.maxMaxIntensity
                 )
-                .tint(.red)
+                .labelsHidden()
+                .controlSize(.small)
             }
 
             Toggle("Heartbeat pulse", isOn: heartbeatBinding)
@@ -230,34 +151,41 @@ struct MenuBarPopoverView: View {
         }
     }
 
-    // MARK: - Bindings
+    // MARK: - Bindings & Helpers
 
-    private var previewToggleBinding: Binding<Bool> {
+    private var thresholdTextBinding: Binding<String> {
         Binding(
-            get: { controller.isPreviewActive },
-            set: { controller.setPreviewActive($0) }
+            get: { thresholdText },
+            set: { newValue in
+                let filtered = String(newValue.filter(\.isNumber).prefix(3))
+                thresholdText = filtered
+                if let parsed = Int(filtered),
+                   parsed >= VignetteSettings.minThresholdPercentage,
+                   parsed <= VignetteSettings.maxThresholdPercentage {
+                    controller.setThresholdPercentage(parsed)
+                }
+            }
         )
     }
 
-    private var previewSliderBinding: Binding<Double> {
-        Binding(
-            get: { controller.previewPercentage },
-            set: { controller.setPreviewPercentage($0) }
-        )
-    }
-
-    private var thresholdBinding: Binding<Int> {
+    private var thresholdStepperBinding: Binding<Int> {
         Binding(
             get: { controller.settings.thresholdPercentage },
-            set: { controller.setThresholdPercentage($0) }
+            set: { newValue in
+                controller.setThresholdPercentage(newValue)
+                thresholdText = "\(controller.settings.thresholdPercentage)"
+            }
         )
     }
 
-    private var maxIntensityBinding: Binding<Double> {
-        Binding(
-            get: { controller.settings.maxIntensity },
-            set: { controller.setMaxIntensity($0) }
-        )
+    private func commitThresholdText() {
+        if let parsed = Int(thresholdText) {
+            let clamped = VignetteSettings.clampThreshold(parsed)
+            controller.setThresholdPercentage(clamped)
+            thresholdText = "\(clamped)"
+        } else {
+            thresholdText = "\(controller.settings.thresholdPercentage)"
+        }
     }
 
     private var heartbeatBinding: Binding<Bool> {
@@ -293,7 +221,7 @@ struct MenuBarPopoverView: View {
     private var batterySubheadline: String {
         let status = controller.batteryStatus
         guard status.hasBattery else {
-            return "No internal battery detected — use preview to test"
+            return "No internal battery detected"
         }
         if status.isCharging {
             return "Charging"
@@ -333,8 +261,6 @@ struct MenuBarPopoverView: View {
             return "Dying"
         case .healing:
             return "Healing"
-        case .preview:
-            return "Preview"
         }
     }
 
@@ -346,8 +272,6 @@ struct MenuBarPopoverView: View {
             return .red
         case .healing:
             return .green
-        case .preview:
-            return .orange
         }
     }
 }

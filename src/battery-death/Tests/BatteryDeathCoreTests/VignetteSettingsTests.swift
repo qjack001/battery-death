@@ -6,24 +6,17 @@ final class VignetteSettingsTests: XCTestCase {
     func testDefaultValues() {
         let settings = VignetteSettings.default
         XCTAssertEqual(settings.thresholdPercentage, 10)
-        XCTAssertEqual(settings.maxIntensity, 0.85, accuracy: 0.0001)
         XCTAssertTrue(settings.heartbeatEnabled)
         XCTAssertTrue(settings.healGlowEnabled)
         XCTAssertFalse(settings.launchAtLogin)
     }
 
     func testClampsOutOfRangeValues() {
-        var settings = VignetteSettings(thresholdPercentage: 0, maxIntensity: 2.5)
+        var settings = VignetteSettings(thresholdPercentage: 0)
         XCTAssertEqual(settings.thresholdPercentage, VignetteSettings.minThresholdPercentage)
-        XCTAssertEqual(settings.maxIntensity, VignetteSettings.maxMaxIntensity, accuracy: 0.0001)
 
         settings.thresholdPercentage = 99
-        settings.maxIntensity = -0.5
         XCTAssertEqual(settings.thresholdPercentage, VignetteSettings.maxThresholdPercentage)
-        XCTAssertEqual(settings.maxIntensity, VignetteSettings.minMaxIntensity, accuracy: 0.0001)
-
-        settings.maxIntensity = .nan
-        XCTAssertEqual(settings.maxIntensity, 0.85, accuracy: 0.0001)
     }
 
     func testUserDefaultsRoundTrip() {
@@ -39,7 +32,6 @@ final class VignetteSettingsTests: XCTestCase {
 
         let custom = VignetteSettings(
             thresholdPercentage: 15,
-            maxIntensity: 0.72,
             heartbeatEnabled: false,
             healGlowEnabled: false,
             launchAtLogin: true
