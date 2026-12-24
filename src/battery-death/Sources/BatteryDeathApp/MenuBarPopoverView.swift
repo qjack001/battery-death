@@ -40,11 +40,6 @@ struct MenuBarPopoverView: View {
                     dismissThresholdFocus()
                 }
         )
-        .onAppear {
-            Task { @MainActor in
-                NSApp.keyWindow?.makeFirstResponder(nil)
-            }
-        }
         .onDisappear {
             dismissThresholdFocus()
         }

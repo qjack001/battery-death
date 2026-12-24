@@ -56,7 +56,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             controller?.refreshLaunchAtLoginStatus()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             NSApp.activate(ignoringOtherApps: true)
-            popover.contentViewController?.view.window?.makeKey()
+            if let window = popover.contentViewController?.view.window {
+                window.makeKey()
+                window.makeFirstResponder(nil)
+                Task { @MainActor in
+                    window.makeFirstResponder(nil)
+                }
+            }
         }
     }
 
