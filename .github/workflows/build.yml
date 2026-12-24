@@ -48,6 +48,7 @@ jobs:
           sw_vers
           uname -m
           swift --version
+          xcodebuild -version || true
 
       - name: Resolve version and release metadata
         id: meta
@@ -113,6 +114,16 @@ jobs:
 
           plutil -lint "${APP_BUNDLE}/Contents/Info.plist"
           test -f "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
+
+          XCODE_MAJOR="$(xcodebuild -version 2>/dev/null | awk '/^Xcode / { split($2, v, "."); print v[1] }' || true)"
+          if [[ -n "${XCODE_MAJOR}" && "${XCODE_MAJOR}" -ge 26 ]]; then
+            test -f "${APP_BUNDLE}/Contents/Resources/Assets.car"
+            ICON_NAME="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIconName" "${APP_BUNDLE}/Contents/Info.plist")"
+            if [[ "${ICON_NAME}" != "AppIcon" ]]; then
+              echo "Error: expected CFBundleIconName=AppIcon, got '${ICON_NAME}'" >&2
+              exit 1
+            fi
+          fi
 
           ARCHS="$(lipo -archs "${BINARY}")"
           echo "Binary architectures: ${ARCHS}"
