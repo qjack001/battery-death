@@ -35,19 +35,23 @@ final class AppController: ObservableObject {
 
     init(
         settingsStore: SettingsStoring = UserDefaultsSettingsStore(),
-        batteryMonitor: BatteryMonitor = BatteryMonitor(),
-        overlayManager: VignetteOverlayManager = VignetteOverlayManager(),
-        launchAtLoginManager: LaunchAtLoginManager = LaunchAtLoginManager()
+        batteryMonitor: BatteryMonitor? = nil,
+        overlayManager: VignetteOverlayManager? = nil,
+        launchAtLoginManager: LaunchAtLoginManager? = nil
     ) {
+        let resolvedMonitor = batteryMonitor ?? BatteryMonitor()
+        let resolvedOverlay = overlayManager ?? VignetteOverlayManager()
+        let resolvedLoginManager = launchAtLoginManager ?? LaunchAtLoginManager()
+
         self.settingsStore = settingsStore
-        self.batteryMonitor = batteryMonitor
-        self.overlayManager = overlayManager
-        self.launchAtLoginManager = launchAtLoginManager
+        self.batteryMonitor = resolvedMonitor
+        self.overlayManager = resolvedOverlay
+        self.launchAtLoginManager = resolvedLoginManager
 
         var loadedSettings = settingsStore.load()
-        self.launchAtLoginSupported = launchAtLoginManager.isSupported
-        if launchAtLoginManager.isSupported {
-            loadedSettings.launchAtLogin = launchAtLoginManager.isEnabled
+        self.launchAtLoginSupported = resolvedLoginManager.isSupported
+        if resolvedLoginManager.isSupported {
+            loadedSettings.launchAtLogin = resolvedLoginManager.isEnabled
         }
 
         let initialBattery = BatteryMonitor.readCurrentStatus()
