@@ -14,13 +14,9 @@ increasing in intensity as your computer dies. Just plug it in already!
 
 ## Installation
 
-Download the latest Apple Silicon `.dmg` from [GitHub Releases](https://github.com/qjack001/battery-death/releases), open it, and drag **Battery Death.app** into **Applications**.
-
-Because releases are ad-hoc signed (not notarized by Apple), macOS Gatekeeper may block the first launch. Either click **Open Anyway** in **System Settings → Privacy & Security**, or run:
-
-```sh
-xattr -cr "/Applications/Battery Death.app"
-```
+Download from [GitHub Releases](https://github.com/qjack001/battery-death/releases).
+Note, the application isn't notarized, so you may need to approve it in System Settings
+under "Privacy & Security".
 
 
 ## Local development
@@ -42,8 +38,3 @@ make install
 ```
 
 And then find the app in your Applications folder and open it.
-
-
-## Releases
-
-The GitHub Actions workflow ([`.github/workflows/build.yml`](.github/workflows/build.yml)) runs tests and builds an Apple Silicon (`arm64`) `.dmg` on pushes/PRs to `main`. To publish a GitHub Release automatically, push a version tag (e.g., `git tag v1.0.0 && git push origin v1.0.0`) or trigger the workflow manually with `publish_release` enabled.
