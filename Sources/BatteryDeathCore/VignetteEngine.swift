@@ -10,9 +10,9 @@ public enum VignetteMode: Equatable, Sendable {
     case healing
 }
 
-/// An RGBA color stop in sRGB space for a radial vignette gradient.
+/// An RGBA color stop in sRGB space for a vignette gradient.
 public struct GradientColorStop: Equatable, Sendable {
-    /// Normalized radial location in `0.0...1.0`.
+    /// Normalized gradient location in `0.0...1.0`.
     public let location: Double
     public let red: Double
     public let green: Double
@@ -30,6 +30,11 @@ public struct GradientColorStop: Equatable, Sendable {
 
 /// Per-frame visual parameters rendered onto each display's overlay layer.
 public struct VignetteRenderFrame: Equatable, Sendable {
+    /// Normalized location (`1 / √2 ≈ 0.7071`) corresponding to the four straight screen edges
+    /// in the 9-slice rounded-rectangle vignette coordinate space, while `1.0` hits the four
+    /// outer screen corners.
+    public static let edgeLocation: Double = 1.0 / 2.0.squareRoot()
+
     /// Overall red vignette strength at the screen corners (`0.0...1.0`).
     public let redIntensity: Double
     /// How far inward the red vignette creeps (`0.0...1.0`).
@@ -62,54 +67,145 @@ public struct VignetteRenderFrame: Equatable, Sendable {
         redIntensity > 0.002 || healIntensity > 0.002
     }
 
-    /// Computes smooth radial gradient stops for the red "dying" vignette.
+    /// Computes smooth rounded-rectangle gradient stops for the red "dying" vignette.
     ///
-    /// Designed for a radial `CAGradientLayer` whose `startPoint` is `(0.5, 0.5)` and
-    /// `endPoint` is `(1.2071, 1.2071)` so `location = 0.7071` aligns with the edge midpoints
-    /// and `location = 1.0` aligns with the four corners of any aspect-ratio display.
+    /// Designed for a 9-slice rounded-rectangle overlay (four axial edge strips meeting four
+    /// radial corner tiles) where `0.0` is the inner clear box, `edgeLocation` (`1 / √2`) lies
+    /// along all four straight screen edges, and `1.0` reaches the four screen corners.
     public func redGradientStops() -> [GradientColorStop] {
         guard redIntensity > 0.002 else { return [] }
 
-        // Inner clear radius shrinks from 0.56 (mild) down to 0.24 (critical 1%),
-        // keeping the center of the screen readable while framing the edges dramatically.
-        let clearRadius = clamp(0.56 - 0.32 * redSpread, min: 0.22, max: 0.62)
-        let span = 1.0 - clearRadius
+        // Keep an inner rounded clear radius that shrinks smoothly with spread while remaining
+        // softly rounded even at critical 1% battery.
+        let clearFraction = clamp(0.56 - 0.38 * redSpread, min: 0.16, max: 0.62)
+        let clearLocation = clearFraction * Self.edgeLocation
+        let edgeSpan = Self.edgeLocation - clearLocation
 
-        let t1 = clearRadius + span * 0.22
-        let t2 = clearRadius + span * 0.48
-        let t3 = clearRadius + span * 0.74
-        let t4 = clearRadius + span * 0.90
+        let t1 = clearLocation + edgeSpan * 0.20
+        let t2 = clearLocation + edgeSpan * 0.42
+        let t3 = clearLocation + edgeSpan * 0.66
+        let t4 = clearLocation + edgeSpan * 0.85
+        let edgeLoc = Self.edgeLocation
+        let cornerMid = edgeLoc + (1.0 - edgeLoc) * 0.50
 
-        // Blend from vivid warning crimson near the inner edge to deep blood-red in the corners.
+        // Blend from vivid warning crimson near the inner edge to deep blood-red along the border,
+        // deepening gently into the four outer corners.
         let a = redIntensity
+        let edgeAlphaFraction = 0.78
+        let ae = a * edgeAlphaFraction
+        let cornerMidAlpha = a * (edgeAlphaFraction + (1.0 - edgeAlphaFraction) * 0.62)
         return [
             GradientColorStop(location: 0.0, red: 0.78, green: 0.05, blue: 0.08, alpha: 0.0),
-            GradientColorStop(location: clearRadius, red: 0.78, green: 0.05, blue: 0.08, alpha: 0.0),
-            GradientColorStop(location: t1, red: 0.80, green: 0.05, blue: 0.08, alpha: a * 0.08),
-            GradientColorStop(location: t2, red: 0.74, green: 0.04, blue: 0.07, alpha: a * 0.28),
-            GradientColorStop(location: t3, red: 0.62, green: 0.02, blue: 0.05, alpha: a * 0.62),
-            GradientColorStop(location: t4, red: 0.50, green: 0.01, blue: 0.04, alpha: a * 0.86),
+            GradientColorStop(location: clearLocation, red: 0.78, green: 0.05, blue: 0.08, alpha: 0.0),
+            GradientColorStop(location: t1, red: 0.80, green: 0.05, blue: 0.08, alpha: ae * 0.06),
+            GradientColorStop(location: t2, red: 0.76, green: 0.04, blue: 0.07, alpha: ae * 0.22),
+            GradientColorStop(location: t3, red: 0.66, green: 0.03, blue: 0.05, alpha: ae * 0.52),
+            GradientColorStop(location: t4, red: 0.56, green: 0.02, blue: 0.04, alpha: ae * 0.80),
+            GradientColorStop(location: edgeLoc, red: 0.48, green: 0.01, blue: 0.04, alpha: ae),
+            GradientColorStop(location: cornerMid, red: 0.43, green: 0.01, blue: 0.035, alpha: cornerMidAlpha),
             GradientColorStop(location: 1.0, red: 0.38, green: 0.01, blue: 0.03, alpha: a),
         ]
     }
 
-    /// Computes smooth radial gradient stops for the brief emerald "healed" glow upon plugging in.
+    /// Computes smooth rounded-rectangle gradient stops for the brief emerald "healed" glow upon plugging in.
     public func healGradientStops() -> [GradientColorStop] {
         guard healIntensity > 0.002 else { return [] }
 
-        let clearRadius = clamp(0.60 - 0.20 * healSpread, min: 0.34, max: 0.66)
-        let span = 1.0 - clearRadius
-        let t1 = clearRadius + span * 0.35
-        let t2 = clearRadius + span * 0.72
+        let clearFraction = clamp(0.58 - 0.30 * healSpread, min: 0.24, max: 0.64)
+        let clearLocation = clearFraction * Self.edgeLocation
+        let edgeSpan = Self.edgeLocation - clearLocation
+        let t1 = clearLocation + edgeSpan * 0.34
+        let t2 = clearLocation + edgeSpan * 0.68
+        let edgeLoc = Self.edgeLocation
 
         let a = healIntensity
+        let ae = a * 0.82
         return [
             GradientColorStop(location: 0.0, red: 0.14, green: 0.82, blue: 0.48, alpha: 0.0),
-            GradientColorStop(location: clearRadius, red: 0.14, green: 0.82, blue: 0.48, alpha: 0.0),
-            GradientColorStop(location: t1, red: 0.12, green: 0.78, blue: 0.44, alpha: a * 0.22),
-            GradientColorStop(location: t2, red: 0.08, green: 0.66, blue: 0.36, alpha: a * 0.62),
+            GradientColorStop(location: clearLocation, red: 0.14, green: 0.82, blue: 0.48, alpha: 0.0),
+            GradientColorStop(location: t1, red: 0.12, green: 0.78, blue: 0.44, alpha: ae * 0.24),
+            GradientColorStop(location: t2, red: 0.09, green: 0.70, blue: 0.38, alpha: ae * 0.64),
+            GradientColorStop(location: edgeLoc, red: 0.07, green: 0.60, blue: 0.32, alpha: ae),
             GradientColorStop(location: 1.0, red: 0.05, green: 0.52, blue: 0.28, alpha: a),
         ]
+    }
+
+    /// Projects full rounded-rectangle corner stops (`0.0...1.0`, where `edgeLocation` lies on
+    /// the straight screen edges) onto the `0.0...1.0` axial range used by the four edge strips.
+    ///
+    /// Because `redGradientStops()` and `healGradientStops()` place an explicit stop at
+    /// `edgeLocation`, every straight edge matches its adjacent radial corners identically
+    /// along the entire seam.
+    public static func edgeGradientStops(from cornerStops: [GradientColorStop]) -> [GradientColorStop] {
+        guard !cornerStops.isEmpty else { return [] }
+
+        let tolerance = 1e-9
+        var result: [GradientColorStop] = []
+        result.reserveCapacity(cornerStops.count)
+
+        for (index, stop) in cornerStops.enumerated() {
+            if stop.location < edgeLocation - tolerance {
+                result.append(
+                    GradientColorStop(
+                        location: stop.location / edgeLocation,
+                        red: stop.red,
+                        green: stop.green,
+                        blue: stop.blue,
+                        alpha: stop.alpha
+                    )
+                )
+            } else if abs(stop.location - edgeLocation) <= tolerance {
+                result.append(
+                    GradientColorStop(
+                        location: 1.0,
+                        red: stop.red,
+                        green: stop.green,
+                        blue: stop.blue,
+                        alpha: stop.alpha
+                    )
+                )
+                return result
+            } else {
+                if index > 0 {
+                    let prev = cornerStops[index - 1]
+                    let span = stop.location - prev.location
+                    let u = span > 0 ? clamp((edgeLocation - prev.location) / span, min: 0.0, max: 1.0) : 1.0
+                    result.append(
+                        GradientColorStop(
+                            location: 1.0,
+                            red: prev.red + (stop.red - prev.red) * u,
+                            green: prev.green + (stop.green - prev.green) * u,
+                            blue: prev.blue + (stop.blue - prev.blue) * u,
+                            alpha: prev.alpha + (stop.alpha - prev.alpha) * u
+                        )
+                    )
+                } else {
+                    result.append(
+                        GradientColorStop(
+                            location: 1.0,
+                            red: stop.red,
+                            green: stop.green,
+                            blue: stop.blue,
+                            alpha: stop.alpha
+                        )
+                    )
+                }
+                return result
+            }
+        }
+
+        if let last = cornerStops.last {
+            result.append(
+                GradientColorStop(
+                    location: 1.0,
+                    red: last.red,
+                    green: last.green,
+                    blue: last.blue,
+                    alpha: last.alpha
+                )
+            )
+        }
+        return result
     }
 }
 

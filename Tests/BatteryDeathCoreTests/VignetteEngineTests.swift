@@ -135,4 +135,59 @@ struct VignetteEngineTests {
         #expect(abs(firstHeal.alpha - 0.0) < 0.0001)
         #expect(abs(lastHeal.alpha - 0.35) < 0.0001)
     }
+
+    @Test func edgeGradientStopsMatchCornerSeamExactly() throws {
+        let frame = VignetteRenderFrame(
+            redIntensity: 0.80,
+            redSpread: 0.70,
+            healIntensity: 0.40,
+            healSpread: 0.50,
+            mode: .dying
+        )
+
+        let redCornerStops = frame.redGradientStops()
+        let redSeamStop = try #require(
+            redCornerStops.first(where: { abs($0.location - VignetteRenderFrame.edgeLocation) < 1e-9 })
+        )
+        let redEdgeStops = VignetteRenderFrame.edgeGradientStops(from: redCornerStops)
+        let firstRedEdge = try #require(redEdgeStops.first)
+        let lastRedEdge = try #require(redEdgeStops.last)
+
+        #expect(abs(firstRedEdge.location - 0.0) < 1e-9)
+        #expect(abs(firstRedEdge.alpha - 0.0) < 1e-9)
+        #expect(abs(lastRedEdge.location - 1.0) < 1e-9)
+        #expect(abs(lastRedEdge.red - redSeamStop.red) < 1e-9)
+        #expect(abs(lastRedEdge.green - redSeamStop.green) < 1e-9)
+        #expect(abs(lastRedEdge.blue - redSeamStop.blue) < 1e-9)
+        #expect(abs(lastRedEdge.alpha - redSeamStop.alpha) < 1e-9)
+        #expect(lastRedEdge.alpha > 0.5 * frame.redIntensity)
+
+        for i in 1..<redEdgeStops.count {
+            #expect(redEdgeStops[i].location >= redEdgeStops[i - 1].location)
+            #expect(redEdgeStops[i].alpha >= redEdgeStops[i - 1].alpha)
+        }
+
+        let healCornerStops = frame.healGradientStops()
+        let healSeamStop = try #require(
+            healCornerStops.first(where: { abs($0.location - VignetteRenderFrame.edgeLocation) < 1e-9 })
+        )
+        let healEdgeStops = VignetteRenderFrame.edgeGradientStops(from: healCornerStops)
+        let lastHealEdge = try #require(healEdgeStops.last)
+        #expect(abs(lastHealEdge.location - 1.0) < 1e-9)
+        #expect(abs(lastHealEdge.alpha - healSeamStop.alpha) < 1e-9)
+
+        #expect(VignetteRenderFrame.edgeGradientStops(from: []).isEmpty)
+
+        // Verify linear interpolation fallback when no stop sits directly at `edgeLocation`.
+        let customStops = [
+            GradientColorStop(location: 0.0, red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0),
+            GradientColorStop(location: 1.0, red: 1.0, green: 0.5, blue: 0.25, alpha: 1.0),
+        ]
+        let projected = VignetteRenderFrame.edgeGradientStops(from: customStops)
+        #expect(projected.count == 2)
+        let projectedEnd = try #require(projected.last)
+        #expect(abs(projectedEnd.location - 1.0) < 1e-9)
+        #expect(abs(projectedEnd.alpha - VignetteRenderFrame.edgeLocation) < 1e-6)
+        #expect(abs(projectedEnd.red - VignetteRenderFrame.edgeLocation) < 1e-6)
+    }
 }
